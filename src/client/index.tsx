@@ -113,6 +113,7 @@ function listen(ctx: Ctx): Disposer {
       case 'focus-app': globalThis.focus?.(); break
       case 'quick-chat': globalThis.focus?.(); requestQuickChat(); break
       case 'settings': case 'library': void refresh(); break
+      case 'activity': if (event.live) set({ live: event.live }); break
     }
   }
   void (async () => {

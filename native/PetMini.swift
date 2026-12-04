@@ -21,11 +21,26 @@ struct PetChoice: Codable, Equatable {
     var name: String
 }
 
+struct LiveStep: Codable, Equatable {
+    var label: String
+    var status: String
+}
+
+/// Live progress of a thread's latest turn (from the Host session event feed).
+struct Live: Codable, Equatable {
+    var startedAt: Double
+    var endedAt: Double?
+    var current: String?
+    var done: Int
+    var steps: [LiveStep]
+}
+
 struct Thread: Codable, Equatable {
     var id: String
     var title: String
     var status: String
     var statusLabel: String?
+    var live: Live?
 }
 
 struct MiniState: Codable {
@@ -226,28 +241,232 @@ final class MiniPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+func clockText(_ ms: Double) -> String {
+    let t = max(0, Int(ms / 1000))
+    let h = t / 3600, m = (t % 3600) / 60, sec = t % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+}
+
+/// Status ring: spinning arc (running), pulsing ring (needs input), check (ready), cross (blocked).
+func drawRing(_ status: String, in r: NSRect, time: Double) {
+    let c = statusColor(status)
+    let center = NSPoint(x: r.midX, y: r.midY), radius = r.width / 2 - 1.2
+    let track = NSBezierPath(); track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
+    track.lineWidth = 2.2
+    switch status {
+    case "running":
+        c.withAlphaComponent(0.18).setStroke(); track.stroke()
+        // Comet: a bright head with a fading tail, spinning.
+        let head = CGFloat((time * 400).truncatingRemainder(dividingBy: 360))
+        for i in 0..<14 {
+            let a0 = head - CGFloat(i) * 10, a1 = a0 - 10
+            let seg = NSBezierPath(); seg.appendArc(withCenter: center, radius: radius, startAngle: -a0, endAngle: -a1, clockwise: false)
+            seg.lineWidth = 2.2; seg.lineCapStyle = .round
+            c.withAlphaComponent(CGFloat(1 - Double(i) / 14)).setStroke(); seg.stroke()
+        }
+        let hp = NSPoint(x: center.x + radius * cos(-head * .pi / 180), y: center.y + radius * sin(-head * .pi / 180))
+        c.setFill(); NSBezierPath(ovalIn: NSRect(x: hp.x - 1.6, y: hp.y - 1.6, width: 3.2, height: 3.2)).fill()
+    case "needs-input":
+        let k = 0.6 + 0.4 * abs(sin(time * 2.2))
+        c.withAlphaComponent(CGFloat(k)).setStroke(); track.stroke()
+        let bang = NSBezierPath(); bang.move(to: NSPoint(x: center.x, y: center.y - radius * 0.5)); bang.line(to: NSPoint(x: center.x, y: center.y + radius * 0.1))
+        bang.move(to: NSPoint(x: center.x, y: center.y + radius * 0.45)); bang.line(to: NSPoint(x: center.x, y: center.y + radius * 0.47))
+        bang.lineWidth = 2.2; bang.lineCapStyle = .round; bang.stroke()
+    default:
+        c.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 1.2, dy: 1.2)).fill()
+        let mark = NSBezierPath()
+        if status == "ready" {
+            mark.move(to: NSPoint(x: r.minX + r.width * 0.3, y: r.midY)); mark.line(to: NSPoint(x: r.minX + r.width * 0.44, y: r.midY + r.height * 0.14))
+            mark.line(to: NSPoint(x: r.minX + r.width * 0.7, y: r.midY - r.height * 0.14))
+        } else {
+            mark.move(to: NSPoint(x: r.minX + r.width * 0.35, y: r.minY + r.height * 0.35)); mark.line(to: NSPoint(x: r.maxX - r.width * 0.35, y: r.maxY - r.height * 0.35))
+            mark.move(to: NSPoint(x: r.maxX - r.width * 0.35, y: r.minY + r.height * 0.35)); mark.line(to: NSPoint(x: r.minX + r.width * 0.35, y: r.maxY - r.height * 0.35))
+        }
+        mark.lineWidth = 2; mark.lineCapStyle = .round; mark.lineJoinStyle = .round
+        NSColor(calibratedWhite: 0.06, alpha: 0.9).setStroke(); mark.stroke()
+    }
+}
+
+/// Glass capsule above the pet: status ring, "Status · title", elapsed time.
 @MainActor
-final class Pill: NSView {
-    var text = "" { didSet { needsDisplay = true } }
-    var dot: NSColor = .systemBlue { didSet { needsDisplay = true } }
+final class Capsule: NSView {
+    let glass = Card()
+    let content = CapsuleContent()
+    var onClick: (() -> Void)?
     override var isFlipped: Bool { true }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.shadowOffset = .zero
+        addSubview(glass); addSubview(content)
+    }
+    required init?(coder: NSCoder) { fatalError("unused") }
+    /// Breathing outer glow in the status colour (faster and stronger when input is needed).
+    func animateGlow(time: Double) {
+        let st = content.status
+        let speed = st == "needs-input" ? 5.0 : 2.4
+        let base: Float = st == "running" || st == "needs-input" ? 0.35 : 0.25
+        layer?.shadowColor = statusColor(st).cgColor
+        layer?.shadowRadius = 12
+        layer?.shadowOpacity = base + 0.3 * Float(abs(sin(time * speed / 2)))
+        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: bounds.height / 2, cornerHeight: bounds.height / 2, transform: nil)
+    }
+    func preferredWidth(max: CGFloat) -> CGFloat { min(max, content.textWidth() + 54) }
+    override func layout() {
+        super.layout()
+        glass.frame = bounds
+        glass.layer?.cornerRadius = bounds.height / 2
+        content.frame = bounds
+    }
+    // The glass and content are decoration: the capsule itself takes the click.
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) { onClick?() }
+}
+
+@MainActor
+final class CapsuleContent: NSView {
+    var status = "idle", label = "", title = "", startedAt: Double?, endedAt: Double?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    var statusAttrs: [NSAttributedString.Key: Any] { [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: statusColor(status)] }
+    let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.92)]
+    let timeAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .regular), .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.55)]
+    var timeText: String? {
+        guard let s = startedAt else { return nil }
+        return clockText((endedAt ?? Date().timeIntervalSince1970 * 1000) - s)
+    }
+    func textWidth() -> CGFloat {
+        let a = (label as NSString).size(withAttributes: statusAttrs).width
+        let b = ("  ·  " + title as NSString).size(withAttributes: titleAttrs).width
+        let c = timeText.map { ("  " + $0 as NSString).size(withAttributes: timeAttrs).width } ?? 0
+        return a + b + c
+    }
     override func draw(_ dirtyRect: NSRect) {
-        guard !text.isEmpty else { return }
-        let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
-        let size = (text as NSString).size(withAttributes: attrs)
-        let w = min(bounds.width, size.width + 30)
-        let r = NSRect(x: (bounds.width - w) / 2, y: 1, width: w, height: bounds.height - 2)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow(); shadow.shadowBlurRadius = 6; shadow.shadowOffset = NSSize(width: 0, height: -1)
-        shadow.shadowColor = NSColor(calibratedWhite: 0, alpha: 0.35); shadow.set()
-        NSColor(calibratedRed: 0.09, green: 0.11, blue: 0.2, alpha: 0.9).setFill()
-        NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        dot.setFill()
-        NSBezierPath(ovalIn: NSRect(x: r.minX + 9, y: r.midY - 3.5, width: 7, height: 7)).fill()
-        (text as NSString).draw(with: NSRect(x: r.minX + 21, y: r.midY - size.height / 2, width: w - 28, height: size.height),
-                                options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: attrs)
+        let t = ProcessInfo.processInfo.systemUptime
+        if let g = NSGraphicsContext.current?.cgContext {
+            let pill = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: bounds.height / 2 - 0.5, cornerHeight: bounds.height / 2 - 0.5, transform: nil)
+            let c = statusColor(status)
+            // Glass sheen sweeping across every few seconds.
+            let cycle = (t / 4.2).truncatingRemainder(dividingBy: 1)
+            if cycle > 0.6 {
+                let p = CGFloat((cycle - 0.6) / 0.4)
+                let w = bounds.width * 0.38
+                let x = -w + (bounds.width + 2 * w) * p
+                g.saveGState(); g.addPath(pill); g.clip()
+                if let grad = CGGradient(colorsSpace: nil, colors: [NSColor(white: 1, alpha: 0).cgColor, NSColor(white: 1, alpha: 0.16).cgColor, NSColor(white: 1, alpha: 0).cgColor] as CFArray, locations: [0, 0.5, 1]) {
+                    g.drawLinearGradient(grad, start: CGPoint(x: x, y: 0), end: CGPoint(x: x + w, y: bounds.height), options: [])
+                }
+                g.restoreGState()
+            }
+            // Rim: a status-coloured light that runs around the edge while working; a steady tint otherwise.
+            g.saveGState()
+            g.addPath(pill); g.setLineWidth(1.4); g.replacePathWithStrokedPath(); g.clip()
+            if status == "running" || status == "needs-input" {
+                g.setFillColor(c.withAlphaComponent(0.22).cgColor); g.fill(bounds)
+                // A bright spot travelling around the rim (the ring clip keeps only the edge).
+                let angle = CGFloat((t * (status == "running" ? 2.6 : 4)).truncatingRemainder(dividingBy: 2 * .pi))
+                let spot = CGPoint(x: bounds.midX + bounds.width / 2 * cos(angle), y: bounds.midY + bounds.height / 2 * sin(angle))
+                let bright = (c.blended(withFraction: 0.35, of: .white) ?? c).cgColor
+                if let grad = CGGradient(colorsSpace: nil, colors: [bright, c.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
+                    g.drawRadialGradient(grad, startCenter: spot, startRadius: 0, endCenter: spot, endRadius: 46, options: [])
+                }
+            } else {
+                g.setFillColor(c.withAlphaComponent(0.45).cgColor); g.fill(bounds)
+            }
+            g.restoreGState()
+        }
+        drawRing(status, in: NSRect(x: 9, y: bounds.midY - 9, width: 18, height: 18), time: t)
+        var x: CGFloat = 34
+        let mid = bounds.midY
+        let ls = (label as NSString).size(withAttributes: statusAttrs)
+        (label as NSString).draw(at: NSPoint(x: x, y: mid - ls.height / 2), withAttributes: statusAttrs)
+        x += ls.width
+        let time = timeText
+        let tw = time.map { ($0 as NSString).size(withAttributes: timeAttrs).width + 12 } ?? 0
+        let rest = "  ·  " + title
+        (rest as NSString).draw(with: NSRect(x: x, y: mid - 8, width: max(0, bounds.width - x - tw - 10), height: 16),
+                                options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: titleAttrs)
+        if let time {
+            let s = (time as NSString).size(withAttributes: timeAttrs)
+            (time as NSString).draw(at: NSPoint(x: bounds.width - s.width - 12, y: mid - s.height / 2), withAttributes: timeAttrs)
+        }
+    }
+}
+
+/// Expanded live card: title, timer, flowing progress bar, current action, recent steps, Open.
+@MainActor
+final class DetailContent: NSView {
+    var status = "running", title = "", live: Live?, labels: [String: String] = [:]
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    var current: String? {
+        if status == "needs-input" { return labels["waitingYou"] ?? "Waiting for you" }
+        guard let c = live?.current else { return nil }
+        return c == "Thinking" ? (labels["thinking"] ?? "Thinking…") : c
+    }
+    static func height(for live: Live?, hasCurrent: Bool) -> CGFloat {
+        12 + 18 + 14 + (hasCurrent ? 34 : 0) + CGFloat(min(live?.steps.count ?? 0, 5)) * 19 + 10 + 30
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        let t = ProcessInfo.processInfo.systemUptime
+        let white = NSColor(calibratedWhite: 1, alpha: 0.95)
+        let head: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold), .foregroundColor: white]
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: white]
+        let dim: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.6)]
+        let mono: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .regular), .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.55)]
+        var y: CGFloat = 12
+        let w = bounds.width - 24
+        var tw: CGFloat = 0
+        if let live {
+            let time = clockText((live.endedAt ?? Date().timeIntervalSince1970 * 1000) - live.startedAt)
+            let s = (time as NSString).size(withAttributes: mono); tw = s.width + 8
+            (time as NSString).draw(at: NSPoint(x: bounds.width - 12 - s.width, y: y + 1), withAttributes: mono)
+        }
+        (title as NSString).draw(with: NSRect(x: 12, y: y, width: w - tw, height: 17), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: head)
+        y += 22
+        // progress bar
+        let bar = NSRect(x: 12, y: y, width: w, height: 4)
+        NSColor(calibratedWhite: 1, alpha: 0.12).setFill(); NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2).fill()
+        let c = statusColor(status)
+        let running = status == "running" && live?.endedAt == nil
+        if running {
+            let p = CGFloat((t / 1.4).truncatingRemainder(dividingBy: 1))
+            let seg = bar.width * 0.38
+            let x = bar.minX - seg + (bar.width + seg) * p
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2).addClip()
+            if let g = NSGradient(colors: [c.withAlphaComponent(0), c, c.withAlphaComponent(0)]) { g.draw(in: NSRect(x: x, y: bar.minY, width: seg, height: 4), angle: 0) }
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            c.setFill(); NSBezierPath(roundedRect: NSRect(x: bar.minX, y: bar.minY, width: status == "ready" ? bar.width : bar.width * 0.35, height: 4), xRadius: 2, yRadius: 2).fill()
+        }
+        y += 14
+        if let cur = current {
+            let box = NSRect(x: 12, y: y, width: w, height: 28)
+            NSColor(calibratedWhite: 1, alpha: 0.07).setFill(); NSBezierPath(roundedRect: box, xRadius: 9, yRadius: 9).fill()
+            drawRing(status, in: NSRect(x: box.minX + 7, y: box.midY - 8, width: 16, height: 16), time: t)
+            (cur as NSString).draw(with: NSRect(x: box.minX + 30, y: box.midY - 8, width: box.width - 38, height: 16), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: small)
+            y += 34
+        }
+        for step in (live?.steps ?? []).suffix(5) {
+            let mark: String, mc: NSColor
+            switch step.status {
+            case "done": mark = "✓"; mc = statusColor("ready")
+            case "error": mark = "✕"; mc = statusColor("blocked")
+            default: mark = "•"; mc = c.withAlphaComponent(CGFloat(0.55 + 0.45 * abs(sin(t * 3))))
+            }
+            (mark as NSString).draw(at: NSPoint(x: 16, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .bold), .foregroundColor: mc])
+            (step.label as NSString).draw(with: NSRect(x: 32, y: y, width: w - 22, height: 16), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin],
+                                          attributes: step.status == "running" ? small : dim)
+            y += 19
+        }
+        y += 4
+        NSColor(calibratedWhite: 1, alpha: 0.1).setFill(); NSRect(x: 12, y: y, width: w, height: 1).fill()
+        let foot = live.map { (labels["stepsDone"] ?? "%d steps done").replacingOccurrences(of: "%d", with: String($0.done)) } ?? ""
+        (foot as NSString).draw(at: NSPoint(x: 12, y: y + 10), withAttributes: dim)
     }
 }
 
@@ -313,7 +532,11 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
     var panel: MiniPanel!
     let root = FlippedView()
-    let pill = Pill()
+    let capsule = Capsule()
+    let detailCard = Card()
+    let detail = DetailContent()
+    let openButton = NSButton(title: "Open", target: nil, action: nil)
+    var detailOpen = false
     let sprite = SpriteView()
     let controls = Card()
     let chatCard = Card()
@@ -364,7 +587,17 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             self.layout()
         }
         root.onMenu = { [weak self] event in self?.showMenu(event) }
-        [pill, sprite, controls, chatCard, trayCard].forEach { root.addSubview($0) }
+        [detailCard, capsule, sprite, controls, chatCard, trayCard].forEach { root.addSubview($0) }
+        detailCard.addSubview(detail)
+        openButton.bezelStyle = .accessoryBarAction
+        openButton.target = self
+        openButton.action = #selector(openTopThread)
+        detailCard.addSubview(openButton)
+        capsule.onClick = { [weak self] in
+            guard let self else { return }
+            self.detailOpen.toggle()
+            self.layout()
+        }
         buildControls()
         buildChat()
 
@@ -454,16 +687,20 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         anchor.x = min(max(anchor.x, screen.minX + petW * 0.44), screen.maxX - petW * 0.44)
         anchor.y = min(max(anchor.y, screen.minY - petH * 0.04), screen.maxY - petH - 2)
 
-        let showPill = !(state.bubble ?? "").isEmpty
+        let top = state.threads.first { $0.status == state.status } ?? state.threads.first
+        let showPill = state.status != "idle" && top != nil
+        if !showPill { detailOpen = false }
+        let showDetail = showPill && detailOpen
+        let detailH: CGFloat = showDetail ? DetailContent.height(for: top?.live, hasCurrent: top?.status == "needs-input" || top?.live?.current != nil) + 6 : 0
         let expanded = chatOpen || trayOpen
         let threadCount = min(state.threads.count, 6)
-        let pillH: CGFloat = showPill ? 28 : 0
+        let pillH: CGFloat = showPill ? 38 : 0
         var panelsH: CGFloat = controlsVisible ? 40 : 0
         if chatOpen { panelsH += 44 }
         if trayOpen { panelsH += CGFloat(max(1, threadCount)) * 30 + 40 }
         // Open the panels below the pet when there is room, otherwise above it.
         let below = anchor.y - panelsH >= screen.minY
-        let height = max(pillH + petH + panelsH + 4, 44)
+        let height = max(detailH + pillH + petH + panelsH + 4, 44)
 
         // Keep the window on screen; the pet keeps its anchor inside it.
         let winX = min(max(anchor.x - width / 2, screen.minX), screen.maxX - width)
@@ -506,10 +743,32 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             }
         }
         if !below { panels() }
-        pill.text = state.bubble ?? ""
-        pill.dot = statusColor(state.status)
-        pill.isHidden = !showPill
-        if showPill { pill.frame = NSRect(x: 8, y: y, width: width - 16, height: 24); y += pillH }
+        detailCard.isHidden = !showDetail
+        if showDetail {
+            let w = width - 16
+            let x = min(max(center - w / 2, 4), width - w - 4)
+            detailCard.frame = NSRect(x: x, y: y, width: w, height: detailH - 6)
+            detail.frame = detailCard.bounds
+            detail.status = top?.status ?? "running"; detail.title = top?.title ?? ""; detail.live = top?.live; detail.labels = state.labels
+            openButton.title = label(state, "open", "Open")
+            openButton.sizeToFit()
+            openButton.frame = NSRect(x: w - openButton.frame.width - 10, y: detailH - 6 - 32, width: openButton.frame.width, height: 26)
+            y += detailH
+        }
+        capsule.isHidden = !showPill
+        if showPill, let top {
+            capsule.content.status = top.status
+            capsule.content.label = top.statusLabel ?? top.status
+            let running = top.status == "running" && top.live?.endedAt == nil
+            capsule.content.title = running ? (top.live?.current.flatMap { $0 == "Thinking" ? nil : $0 } ?? top.title) : top.title
+            capsule.content.startedAt = top.live?.startedAt
+            capsule.content.endedAt = top.live?.endedAt
+            let w = capsule.preferredWidth(max: width - 16)
+            let x = min(max(center - w / 2, 4), width - w - 4)
+            capsule.frame = NSRect(x: x, y: y + 2, width: w, height: 32)
+            capsule.needsLayout = true
+            y += pillH
+        }
         sprite.isHidden = state.pet == nil
         sprite.frame = NSRect(x: petX, y: y, width: petW, height: petH)
         y += petH
@@ -530,7 +789,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             button.isBordered = true
             button.showsBorderOnlyWhileMouseInside = true
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)?
-                .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .medium, scale: .medium))
             button.contentTintColor = .white
             button.toolTip = tip
             button.target = self
@@ -539,7 +798,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             controls.addSubview(button)
             buttons[id] = button
         }
-        make("chat", "square.and.pencil", "New chat", 8)
+        make("chat", "pencil", "New chat", 8)
         make("tray", "bell", "Threads", 48)
         make("collapse", "chevron.up", "Collapse", 88)
         badge.wantsLayer = true
@@ -618,6 +877,8 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             sprite.lookAngle = nil
         }
         sprite.needsDisplay = true
+        if !capsule.isHidden { capsule.content.needsDisplay = true; capsule.animateGlow(time: ProcessInfo.processInfo.systemUptime) }
+        if !detailCard.isHidden { detail.needsDisplay = true }
     }
 
     @objc func controlPressed(_ sender: NSButton) {
@@ -664,6 +925,12 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
     @objc func openThread(_ sender: ThreadRow) {
         emit(["type": "open-thread", "id": sender.thread.id])
+        activateApp()
+    }
+
+    @objc func openTopThread() {
+        guard let top = state.threads.first(where: { $0.status == state.status }) ?? state.threads.first else { return }
+        emit(["type": "open-thread", "id": top.id])
         activateApp()
     }
 

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { PetLibrary, inspectSheet, readZip } from '../lib/library.js'
+import { ActivityTracker, describeTool } from '../lib/activity.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const whale = join(root, 'assets/pets/whale-chan')
@@ -76,4 +77,19 @@ test('importSource handles local paths and skips pets already in the library', a
   assert.equal(again.pets.length, 0)
   assert.deepEqual(again.skipped, ['blob'])
   await assert.rejects(lib.importSource('not a link'), /link|path/i)
+})
+
+test('activity tracker follows a turn: current action, steps, errors and timing', () => {
+  let changes = 0
+  const t = new ActivityTracker(() => { changes++ })
+  const ev = (type, data, time = 1000) => ({ type, data, time, seq: 1 })
+  t.apply('s', ev('turn/start', { turn: 1 }, 1000))
+  t.apply('s', ev('tool/call', { turn: 1, step: 1, callId: 'a', name: 'bash', arguments: '{"command":"npm test"}' }))
+  assert.equal(t.view('s').current, '$ npm test')
+  t.apply('s', ev('tool/result', { turn: 1, step: 1, message: { toolCallId: 'a', isError: true } }))
+  t.apply('s', ev('turn/end', { turn: 1, reason: 'completed' }, 5000))
+  const v = t.view('s')
+  assert.deepEqual([v.startedAt, v.endedAt, v.done, v.steps[0].status], [1000, 5000, 1, 'error'])
+  assert.equal(changes, 4)
+  assert.equal(describeTool('str_replace_editor', '{"path":"/x/auth.ts"}'), 'Edit auth.ts')
 })

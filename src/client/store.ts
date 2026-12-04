@@ -1,6 +1,6 @@
 /** Page-local snapshot of the Host pet library and settings, plus activity threads. */
 import { useSyncExternalStore } from 'react'
-import { api, type PetState, type ThreadStatus } from './api.ts'
+import { api, type LiveView, type PetState, type ThreadStatus } from './api.ts'
 
 export interface Thread { id: string; title: string; status: ThreadStatus }
 
@@ -9,9 +9,10 @@ export interface Snapshot {
   error: string | undefined
   threads: Thread[]
   busy: boolean
+  live: Record<string, LiveView>
 }
 
-let snapshot: Snapshot = { state: undefined, error: undefined, threads: [], busy: false }
+let snapshot: Snapshot = { state: undefined, error: undefined, threads: [], busy: false, live: {} }
 const listeners = new Set<() => void>()
 
 export function set(patch: Partial<Snapshot>): void {
@@ -38,7 +39,7 @@ export const actions: { createPet: () => Promise<void> } = {
 let inflight: Promise<void> | undefined
 export function refresh(): Promise<void> {
   inflight ??= api.state()
-    .then((state) => { set({ state, error: undefined }) })
+    .then((state) => { set({ state, error: undefined, live: state.live ?? snapshot.live }) })
     .catch((error: unknown) => { set({ error: error instanceof Error ? error.message : String(error) }) })
     .finally(() => { inflight = undefined })
   return inflight

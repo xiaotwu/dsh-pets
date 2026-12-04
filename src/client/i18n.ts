@@ -41,6 +41,11 @@ const en = {
   collapse: 'Collapse',
   hide: 'Hide pet',
   resetPosition: 'Reset position',
+  open: 'Open',
+  thinking: 'Thinking…',
+  waitingYou: 'Waiting for you',
+  stepsDone: (n: number) => `${n} step${n === 1 ? '' : 's'} done`,
+  moreThreads: (n: number) => `+${n} more`,
 }
 
 const zh: typeof en = {
@@ -86,6 +91,11 @@ const zh: typeof en = {
   collapse: '收起',
   hide: '隐藏宠物',
   resetPosition: '恢复默认位置',
+  open: '打开',
+  thinking: '思考中…',
+  waitingYou: '等你回复',
+  stepsDone: (n: number) => `已完成 ${n} 步`,
+  moreThreads: (n: number) => `还有 ${n} 个`,
 }
 
 export type Strings = typeof en

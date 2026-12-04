@@ -35,17 +35,30 @@ export interface PetState {
   miniSupported: boolean
   miniRunning: boolean
   canCreate: boolean
+  live?: Record<string, LiveView>
   seq: number
 }
 
 export type ThreadStatus = 'running' | 'needs-input' | 'ready' | 'blocked'
 
+/** Live progress of one thread's latest turn, folded on the Host from session events. */
+export interface LiveView {
+  startedAt: number
+  endedAt?: number
+  endReason?: string
+  step: number
+  current?: string
+  done: number
+  steps: { label: string; status: 'running' | 'done' | 'error' }[]
+}
+
 export interface PetEvent {
   seq: number
-  type: 'open-thread' | 'new-chat' | 'focus-app' | 'settings' | 'library' | 'quick-chat'
+  type: 'open-thread' | 'new-chat' | 'focus-app' | 'settings' | 'library' | 'quick-chat' | 'activity'
   id?: string
   text?: string
   settings?: PetSettings
+  live?: Record<string, LiveView>
 }
 
 function url(path: string): string {

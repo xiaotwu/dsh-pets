@@ -3,9 +3,10 @@
  * unavailable). Mirrors the floating window: status bubble, hover controls, Quick Chat, thread list,
  * drag to move, click to react, gaze that follows the pointer, reduced-motion aware.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { strings } from './i18n.ts'
+import { Capsule } from './capsule.tsx'
 import { animationFor, PetSprite } from './sprite.tsx'
 import { set, useStore } from './store.ts'
 
@@ -16,6 +17,24 @@ export interface AppPetActions {
 
 const POS_KEY = 'dsh-pets:position'
 interface Pos { right: number; bottom: number }
+
+/**
+ * A layer centred on the pet. It only slides sideways (by the minimum amount) when it would
+ * otherwise leave the window, so it stays directly above or below the pet whenever possible.
+ */
+function Centered({ className, children }: { className: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [dx, setDx] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const left = r.left - dx, right = r.right - dx
+    const next = left < 8 ? 8 - left : right > globalThis.innerWidth - 8 ? globalThis.innerWidth - 8 - right : 0
+    if (Math.abs(next - dx) > 0.5) setDx(next)
+  })
+  return <div ref={ref} className={className} style={{ transform: `translateX(calc(-50% + ${Math.round(dx)}px))` }}>{children}</div>
+}
 
 /** Keep the pet's own box inside the window; transparent sprite margins may overhang a little. */
 function clampPos(p: Pos, w: number, h: number): Pos {
@@ -43,6 +62,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const t = strings()
   const state = useStore(s => s.state)
   const threads = useStore(s => s.threads)
+  const live = useStore(s => s.live)
   const [pos, setPos] = useState<Pos>(loadPos)
   const [hover, setHover] = useState(false)
   const [chat, setChat] = useState(false)
@@ -100,10 +120,8 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const petH = pet ? Math.round(132 * scale) : 40
   const petW = pet ? Math.round(petH * pet.cellWidth / pet.cellHeight) : 132
   const at = clampPos(pos, petW, petH)
-  // Panels open below the pet, or above it when the pet sits near the bottom; they hug the nearer side edge.
+  // Panels open below the pet, or above it when the pet sits near the bottom. Everything stays centred on the pet.
   const below = at.bottom > 240
-  const leftGap = globalThis.innerWidth - at.right - petW
-  const align = at.right < 150 ? 'end' : leftGap < 150 ? 'start' : 'center'
   const animation = oneShot ?? animationFor(status)
   const showControls = !pet || hover || chat || tray
 
@@ -150,13 +168,17 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
     })
   }
 
+  const top = threads[0]
+  const capsule = top && (
+    <Capsule status={top.status} title={top.title} live={live[top.id]} more={threads.length - 1}
+      onOpen={() => { actions.openThread(top.id) }} onMore={() => { setTray(true); setChat(false) }} />
+  )
+
   return (
     <div className="dsh-pets-app" style={{ right: at.right, bottom: at.bottom, width: petW, height: petH }}
       onMouseEnter={() => { setHover(true) }} onMouseLeave={() => { setHover(false) }}>
-      {status !== 'idle' && below && (
-        <div className={`dsh-pets-bubble dsh-pets-float-top align-${align} s-${status}`}>
-          <i />{t.status[status]}{threads[0] ? ` · ${threads[0].title}` : ''}
-        </div>
+      {status !== 'idle' && below && threads[0] && (
+        <Centered className="dsh-pets-float-top">{capsule}</Centered>
       )}
       {pet && (
         <div ref={petRef} className="dsh-pets-app-pet" title={pet.displayName}
@@ -165,24 +187,20 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           <PetSprite pet={pet} animation={animation} height={Math.round(132 * scale)} look={oneShot ? undefined : look} />
         </div>
       )}
-      <div className={`dsh-pets-stack ${below ? 'below' : 'above'} align-${align}`}>
-      {status !== 'idle' && !below && (
-        <div className={`dsh-pets-bubble s-${status}`}>
-          <i />{t.status[status]}{threads[0] ? ` · ${threads[0].title}` : ''}
-        </div>
-      )}
+      <Centered className={`dsh-pets-stack ${below ? 'below' : 'above'}`}>
+      {status !== 'idle' && !below && threads[0] && capsule}
       <div className={`dsh-pets-controls${showControls ? ' show' : ''}`} role="toolbar" aria-label={t.title}>
         <button type="button" title={t.newChat} aria-pressed={chat}
           onClick={() => { setChat(v => !v); setTray(false); globalThis.setTimeout(() => inputRef.current?.focus(), 30) }}>
-          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z M14 7.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
         <button type="button" title={t.threads} aria-pressed={tray} onClick={() => { setTray(v => !v); setChat(false) }}>
-          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {status !== 'idle' && <span className={`dsh-pets-badge s-${status}`} />}
         </button>
         {(chat || tray) && (
           <button type="button" title={t.collapse} onClick={() => { setChat(false); setTray(false) }}>
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         )}
       </div>
@@ -209,7 +227,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           ))}
         </div>
       )}
-      </div>
+      </Centered>
       {menu && (
         <>
           <div className="dsh-pets-menu-scrim" onPointerDown={() => { setMenu(undefined) }} />
