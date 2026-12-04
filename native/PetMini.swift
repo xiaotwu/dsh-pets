@@ -100,6 +100,7 @@ final class SpriteView: NSView {
     var squash: CGFloat = 0
     var onClick: (() -> Void)?
     var onMenu: ((NSEvent) -> Void)?
+    var onDrag: ((CGFloat, CGFloat) -> Void)?
     private var dragOrigin: NSPoint?
     private var dragged = false
 
@@ -204,10 +205,8 @@ final class SpriteView: NSView {
         let now = NSEvent.mouseLocation
         if !dragged && hypot(now.x - origin.x, now.y - origin.y) < 3 { return }
         dragged = true
-        var frame = window.frame
-        frame.origin.x += now.x - origin.x
-        frame.origin.y += now.y - origin.y
-        window.setFrameOrigin(frame.origin)
+        _ = window
+        onDrag?(now.x - origin.x, now.y - origin.y)
         dragOrigin = now
     }
 
@@ -358,6 +357,12 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         root.onHover = { [weak self] inside in self?.setHover(inside) }
         sprite.onClick = { [weak self] in self?.petClicked() }
         sprite.onMenu = { [weak self] event in self?.showMenu(event) }
+        sprite.onDrag = { [weak self] dx, dy in
+            guard let self else { return }
+            self.anchor.x += dx
+            self.anchor.y += dy
+            self.layout()
+        }
         root.onMenu = { [weak self] event in self?.showMenu(event) }
         [pill, sprite, controls, chatCard, trayCard].forEach { root.addSubview($0) }
         buildControls()
@@ -429,52 +434,93 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     var petHeight: CGFloat { state.pet == nil ? 0 : CGFloat(132 * state.scale) }
     var controlsVisible: Bool { state.pet == nil || hovering || chatOpen || trayOpen }
 
+    /// Pet bottom-centre in screen coordinates; the window is laid out around it.
+    var anchor = NSPoint(x: 0, y: 0)
+
+    var petWidth: CGFloat {
+        guard let img = sprite.image else { return petHeight * 192 / 208 }
+        return petHeight * CGFloat(img.width / sprite.columns) / CGFloat(img.height / sprite.rows)
+    }
+
+    func screenFor(_ p: NSPoint) -> NSRect {
+        (NSScreen.screens.first { $0.frame.contains(p) } ?? panel.screen ?? NSScreen.main)?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+
     func layout() {
-        var y: CGFloat = 0
+        let petH = petHeight, petW = state.pet == nil ? 0 : petWidth
+        let screen = screenFor(NSPoint(x: anchor.x, y: anchor.y + max(petH, 20) / 2))
+        // The pet itself may touch every screen edge; transparent sprite margins may overhang slightly.
+        anchor.x = min(max(anchor.x, screen.minX + petW * 0.44), screen.maxX - petW * 0.44)
+        anchor.y = min(max(anchor.y, screen.minY - petH * 0.04), screen.maxY - petH - 2)
+
         let showPill = !(state.bubble ?? "").isEmpty
+        let expanded = chatOpen || trayOpen
+        let threadCount = min(state.threads.count, 6)
+        let pillH: CGFloat = showPill ? 28 : 0
+        var panelsH: CGFloat = controlsVisible ? 40 : 0
+        if chatOpen { panelsH += 44 }
+        if trayOpen { panelsH += CGFloat(max(1, threadCount)) * 30 + 40 }
+        // Open the panels below the pet when there is room, otherwise above it.
+        let below = anchor.y - panelsH >= screen.minY
+        let height = max(pillH + petH + panelsH + 4, 44)
+
+        // Keep the window on screen; the pet keeps its anchor inside it.
+        let winX = min(max(anchor.x - width / 2, screen.minX), screen.maxX - width)
+        let petX = anchor.x - winX - petW / 2
+        let winY = below ? anchor.y - panelsH : anchor.y
+        let center = anchor.x - winX
+
+        // Vertical stack in flipped coordinates (y grows downward).
+        var y: CGFloat = 0
+        func place(_ view: NSView, _ w: CGFloat, _ h: CGFloat) -> NSRect {
+            let x = min(max(center - w / 2, 4), width - w - 4)
+            let r = NSRect(x: x, y: y, width: w, height: h)
+            view.frame = r
+            return r
+        }
+        let barWidth: CGFloat = expanded ? 132 : 92
+        func panels() {
+            let order: [String] = below ? ["controls", "chat", "tray"] : ["tray", "chat", "controls"]
+            for item in order {
+                switch item {
+                case "controls":
+                    controls.isHidden = !controlsVisible
+                    if controlsVisible { _ = place(controls, barWidth, 34); y += 40 }
+                case "chat":
+                    chatCard.isHidden = !chatOpen
+                    if chatOpen {
+                        let r = place(chatCard, width - 16, 38)
+                        field.frame = NSRect(x: 12, y: 9, width: r.width - 24, height: 20)
+                        y += 44
+                    }
+                default:
+                    trayCard.isHidden = !trayOpen
+                    if trayOpen {
+                        let h = CGFloat(max(1, threadCount)) * 30 + 34
+                        _ = place(trayCard, width - 16, h)
+                        rebuildTray()
+                        y += h + 6
+                    }
+                }
+            }
+        }
+        if !below { panels() }
         pill.text = state.bubble ?? ""
         pill.dot = statusColor(state.status)
-        pill.frame = NSRect(x: 8, y: y, width: width - 16, height: 24)
         pill.isHidden = !showPill
-        y += 28
-        sprite.frame = NSRect(x: 0, y: y, width: width, height: petHeight)
+        if showPill { pill.frame = NSRect(x: 8, y: y, width: width - 16, height: 24); y += pillH }
         sprite.isHidden = state.pet == nil
-        y += petHeight + (state.pet == nil ? 0 : 4)
-        let expanded = chatOpen || trayOpen
-        let barWidth: CGFloat = expanded ? 132 : 92
-        controls.frame = NSRect(x: (width - barWidth) / 2, y: y, width: barWidth, height: 34)
-        controls.isHidden = !controlsVisible
-        y += 40
-        let threadCount = min(state.threads.count, 6)
-        chatCard.isHidden = !chatOpen
-        if chatOpen {
-            chatCard.frame = NSRect(x: 8, y: y, width: width - 16, height: 38)
-            field.frame = NSRect(x: 12, y: 9, width: chatCard.frame.width - 24, height: 20)
-            y += 44
-        }
-        trayCard.isHidden = !trayOpen
-        if trayOpen {
-            let rowsHeight = CGFloat(max(1, threadCount)) * 30
-            trayCard.frame = NSRect(x: 8, y: y, width: width - 16, height: rowsHeight + 34)
-            rebuildTray()
-            y += rowsHeight + 40
-        }
+        sprite.frame = NSRect(x: petX, y: y, width: petW, height: petH)
+        y += petH
+        if below { y += 4; panels() }
+
         badge.isHidden = state.status == "idle"
         badge.layer?.backgroundColor = statusColor(state.status).cgColor
-        (buttons["collapse"])?.isHidden = !(chatOpen || trayOpen)
+        (buttons["collapse"])?.isHidden = !expanded
 
-        // Keep the top edge (the pet) anchored while the panel grows downward.
-        let height = max(y, 60)
-        var frame = panel.frame
-        let top = frame.maxY
-        frame.size = NSSize(width: width, height: height)
-        frame.origin.y = top - height
-        // Never let the expanded tray run off the bottom of the screen.
-        if let visible = (panel.screen ?? NSScreen.main)?.visibleFrame, frame.minY < visible.minY {
-            frame.origin.y = visible.minY
-        }
-        panel.setFrame(frame, display: true)
-        root.frame = NSRect(origin: .zero, size: frame.size)
+        panel.setFrame(NSRect(x: winX, y: winY, width: width, height: height), display: true)
+        root.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
     }
 
     func buildControls() {
@@ -710,8 +756,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     // MARK: geometry
 
     func saveGeometry() {
-        let f = panel.frame
-        let geo = ["x": f.origin.x, "top": f.maxY]
+        let geo = ["cx": anchor.x, "bottom": anchor.y]
         if let data = try? JSONSerialization.data(withJSONObject: geo) {
             try? data.write(to: URL(fileURLWithPath: geometryPath), options: .atomic)
         }
@@ -719,19 +764,17 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
     func restoreGeometry() {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        var x = screen.maxX - width - 24
-        var top = screen.minY + 300
+        anchor = NSPoint(x: screen.maxX - 90, y: screen.minY + 40)
         if let data = FileManager.default.contents(atPath: geometryPath),
            let geo = try? JSONSerialization.jsonObject(with: data) as? [String: Double],
-           let gx = geo["x"], let gt = geo["top"],
-           NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x: gx + 40, y: gt - 40)) }) {
-            x = gx
-            top = gt
+           let cx = geo["cx"], let bottom = geo["bottom"],
+           NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x: cx, y: bottom + 20)) }) {
+            anchor = NSPoint(x: cx, y: bottom)
         }
-        panel.setFrame(NSRect(x: x, y: top - 260, width: width, height: 260), display: false)
+        panel.setFrame(NSRect(x: anchor.x - width / 2, y: anchor.y, width: width, height: 200), display: false)
     }
 
-    func windowDidMove(_ notification: Notification) { saveGeometry() }
+
 }
 
 enum HotKeyBridge {

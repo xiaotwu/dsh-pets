@@ -17,6 +17,14 @@ export interface AppPetActions {
 const POS_KEY = 'dsh-pets:position'
 interface Pos { right: number; bottom: number }
 
+/** Keep the pet's own box inside the window; transparent sprite margins may overhang a little. */
+function clampPos(p: Pos, w: number, h: number): Pos {
+  return {
+    right: Math.min(Math.max(-w * 0.06, p.right), globalThis.innerWidth - w * 0.94),
+    bottom: Math.min(Math.max(-h * 0.04, p.bottom), globalThis.innerHeight - h),
+  }
+}
+
 function loadPos(): Pos {
   try {
     const v = JSON.parse(localStorage.getItem(POS_KEY) ?? '') as Pos
@@ -89,6 +97,13 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
 
   if (!visible || state === undefined) return null
   const scale = state.settings.scale
+  const petH = pet ? Math.round(132 * scale) : 40
+  const petW = pet ? Math.round(petH * pet.cellWidth / pet.cellHeight) : 132
+  const at = clampPos(pos, petW, petH)
+  // Panels open below the pet, or above it when the pet sits near the bottom; they hug the nearer side edge.
+  const below = at.bottom > 240
+  const leftGap = globalThis.innerWidth - at.right - petW
+  const align = at.right < 150 ? 'end' : leftGap < 150 ? 'start' : 'center'
   const animation = oneShot ?? animationFor(status)
   const showControls = !pet || hover || chat || tray
 
@@ -103,17 +118,13 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
     const dx = e.clientX - d.x, dy = e.clientY - d.y
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
-    const next = {
-      right: Math.min(Math.max(8, d.start.right - dx), globalThis.innerWidth - 80),
-      bottom: Math.min(Math.max(8, d.start.bottom - dy), globalThis.innerHeight - 80),
-    }
-    setPos(next)
+    setPos(clampPos({ right: d.start.right - dx, bottom: d.start.bottom - dy }, petW, petH))
   }
   const onPointerUp = () => {
     const d = drag.current
     drag.current = undefined
     if (!d) return
-    if (d.moved) { localStorage.setItem(POS_KEY, JSON.stringify(pos)); return }
+    if (d.moved) { localStorage.setItem(POS_KEY, JSON.stringify(at)); return }
     play('jumping', 900)
     setTray(v => !v)
     setChat(false)
@@ -140,10 +151,10 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   }
 
   return (
-    <div className="dsh-pets-app" style={{ right: pos.right, bottom: pos.bottom }}
+    <div className="dsh-pets-app" style={{ right: at.right, bottom: at.bottom, width: petW, height: petH }}
       onMouseEnter={() => { setHover(true) }} onMouseLeave={() => { setHover(false) }}>
-      {status !== 'idle' && (
-        <div className={`dsh-pets-bubble s-${status}`}>
+      {status !== 'idle' && below && (
+        <div className={`dsh-pets-bubble dsh-pets-float-top align-${align} s-${status}`}>
           <i />{t.status[status]}{threads[0] ? ` · ${threads[0].title}` : ''}
         </div>
       )}
@@ -152,6 +163,12 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }}>
           <PetSprite pet={pet} animation={animation} height={Math.round(132 * scale)} look={oneShot ? undefined : look} />
+        </div>
+      )}
+      <div className={`dsh-pets-stack ${below ? 'below' : 'above'} align-${align}`}>
+      {status !== 'idle' && !below && (
+        <div className={`dsh-pets-bubble s-${status}`}>
+          <i />{t.status[status]}{threads[0] ? ` · ${threads[0].title}` : ''}
         </div>
       )}
       <div className={`dsh-pets-controls${showControls ? ' show' : ''}`} role="toolbar" aria-label={t.title}>
@@ -192,6 +209,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           ))}
         </div>
       )}
+      </div>
       {menu && (
         <>
           <div className="dsh-pets-menu-scrim" onPointerDown={() => { setMenu(undefined) }} />

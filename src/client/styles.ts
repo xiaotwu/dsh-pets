@@ -43,9 +43,18 @@ export const STYLES = `
 /* In-app pet */
 @keyframes dsh-pets-pop { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
 @keyframes dsh-pets-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.dsh-pets-app { position: fixed; z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 280px;
-  pointer-events: none; animation: dsh-pets-pop .28s cubic-bezier(.2,.9,.3,1.2); --glass: rgba(24,27,40,.78); }
+.dsh-pets-app { position: fixed; z-index: 60; pointer-events: none; animation: dsh-pets-pop .28s cubic-bezier(.2,.9,.3,1.2); --glass: rgba(24,27,40,.78); }
+.dsh-pets-stack { position: absolute; display: flex; gap: 6px; pointer-events: none; width: 264px; }
+.dsh-pets-stack.below { top: calc(100% + 4px); flex-direction: column; }
+.dsh-pets-stack.above { bottom: calc(100% + 4px); flex-direction: column-reverse; }
+.dsh-pets-stack.align-center, .dsh-pets-float-top.align-center { left: 50%; transform: translateX(-50%); align-items: center; }
+.dsh-pets-stack.align-end, .dsh-pets-float-top.align-end { right: 0; align-items: flex-end; }
+.dsh-pets-stack.align-start, .dsh-pets-float-top.align-start { left: 0; align-items: flex-start; }
+.dsh-pets-stack > * { pointer-events: auto; }
+.dsh-pets-float-top { position: absolute; bottom: calc(100% + 4px); }
 .dsh-pets-app > * { pointer-events: auto; }
+.dsh-pets-app > .dsh-pets-stack { pointer-events: none; }
+.dsh-pets-controls:not(.show) { display: none; }
 .dsh-pets-app-pet { cursor: grab; touch-action: none; user-select: none; filter: drop-shadow(0 6px 10px rgba(20,30,80,.18)); }
 .dsh-pets-app-pet:active { cursor: grabbing; }
 .dsh-pets-bubble { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 12px; border-radius: 999px;
