@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import type { LiveView, ThreadStatus } from './api.ts'
+import { Fit } from './fit.tsx'
 import { strings } from './i18n.ts'
 
 const COLOR: Record<ThreadStatus, string> = {
@@ -68,14 +69,15 @@ export function Capsule({ status, title, live, more, onOpen, onMore }: CapsulePr
   const running = status === 'running' && live !== undefined && live.endedAt === undefined
   const now = useNow(running)
   const elapsed = live ? (live.endedAt ?? now) - live.startedAt : undefined
-  const steps = live?.steps ?? []
+  // The running step is shown as the current action; the list holds finished steps only.
+  const steps = (live?.steps ?? []).filter(s => s.status !== 'running')
   const pillText = running && live?.current && live.current !== 'Thinking' ? live.current : title
   const current = status === 'needs-input' ? t.waitingYou : live?.current === 'Thinking' ? t.thinking : live?.current
 
   return (
     <div className="dsh-cap" style={{ ['--cap' as string]: COLOR[status] }}>
       {open && (
-        <div className="dsh-cap-card" role="dialog" aria-label={title}>
+        <Fit><div className="dsh-cap-card" role="dialog" aria-label={title}>
           <div className="dsh-cap-head">
             <span className="dsh-cap-head-title">{title}</span>
             {elapsed !== undefined && <span className="dsh-cap-time">{clock(elapsed)}</span>}
@@ -97,9 +99,9 @@ export function Capsule({ status, title, live, more, onOpen, onMore }: CapsulePr
             {more > 0 && <button type="button" onClick={onMore}>{t.moreThreads(more)}</button>}
             <button type="button" className="primary" onClick={onOpen}>{t.open}</button>
           </div>
-        </div>
+        </div></Fit>
       )}
-      <button type="button" key={status} className={`dsh-cap-pill s-${status}`} aria-expanded={open} onClick={() => { setOpen(v => !v) }}>
+      <Fit><button type="button" key={status} className={`dsh-cap-pill s-${status}`} aria-expanded={open} onClick={() => { setOpen(v => !v) }}>
         <Ring status={status} />
         <span className="dsh-cap-label">
           <b>{t.status[status]}</b>
@@ -107,7 +109,7 @@ export function Capsule({ status, title, live, more, onOpen, onMore }: CapsulePr
           <span className="dsh-cap-title" key={pillText}>{pillText}</span>
         </span>
         {elapsed !== undefined && <span className="dsh-cap-time">{clock(elapsed)}</span>}
-      </button>
+      </button></Fit>
     </div>
   )
 }

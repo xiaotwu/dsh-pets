@@ -44,7 +44,7 @@ const en = {
   open: 'Open',
   thinking: 'Thinking…',
   waitingYou: 'Waiting for you',
-  stepsDone: (n: number) => `${n} step${n === 1 ? '' : 's'} done`,
+  stepsDone: (n: number) => `${n} done`,
   moreThreads: (n: number) => `+${n} more`,
 }
 

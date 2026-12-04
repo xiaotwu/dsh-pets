@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { strings } from './i18n.ts'
 import { Capsule } from './capsule.tsx'
+import { Fit } from './fit.tsx'
 import { animationFor, PetSprite } from './sprite.tsx'
 import { set, useStore } from './store.ts'
 
@@ -23,17 +24,7 @@ interface Pos { right: number; bottom: number }
  * otherwise leave the window, so it stays directly above or below the pet whenever possible.
  */
 function Centered({ className, children }: { className: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [dx, setDx] = useState(0)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const left = r.left - dx, right = r.right - dx
-    const next = left < 8 ? 8 - left : right > globalThis.innerWidth - 8 ? globalThis.innerWidth - 8 - right : 0
-    if (Math.abs(next - dx) > 0.5) setDx(next)
-  })
-  return <div ref={ref} className={className} style={{ transform: `translateX(calc(-50% + ${Math.round(dx)}px))` }}>{children}</div>
+  return <div className={className} style={{ transform: 'translateX(-50%)' }}>{children}</div>
 }
 
 /** Keep the pet's own box inside the window; transparent sprite margins may overhang a little. */
@@ -189,7 +180,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
       )}
       <Centered className={`dsh-pets-stack ${below ? 'below' : 'above'}`}>
       {status !== 'idle' && !below && threads[0] && capsule}
-      <div className={`dsh-pets-controls${showControls ? ' show' : ''}`} role="toolbar" aria-label={t.title}>
+      <Fit><div className={`dsh-pets-controls${showControls ? ' show' : ''}`} role="toolbar" aria-label={t.title}>
         <button type="button" title={t.newChat} aria-pressed={chat}
           onClick={() => { setChat(v => !v); setTray(false); globalThis.setTimeout(() => inputRef.current?.focus(), 30) }}>
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -203,19 +194,19 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
             <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         )}
-      </div>
+      </div></Fit>
       {chat && (
-        <form className="dsh-pets-card-glass dsh-pets-chat" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <Fit><form className="dsh-pets-card-glass dsh-pets-chat" onSubmit={(e) => { e.preventDefault(); void send() }}>
           <input ref={inputRef} value={text} placeholder={t.placeholder} disabled={sending}
             onChange={(e) => { setText(e.target.value) }}
             onKeyDown={(e) => { if (e.key === 'Escape') setChat(false) }} />
           <button type="submit" disabled={!text.trim() || sending} aria-label={t.send}>
             <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
-        </form>
+        </form></Fit>
       )}
       {tray && (
-        <div className="dsh-pets-card-glass dsh-pets-tray">
+        <Fit><div className="dsh-pets-card-glass dsh-pets-tray">
           <div className="dsh-pets-tray-head">{t.threads}</div>
           {threads.length === 0 && <div className="dsh-pets-tray-empty">{t.noThreads}</div>}
           {threads.slice(0, 6).map(th => (
@@ -225,7 +216,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
               <span className="dsh-pets-tray-status">{t.status[th.status]}</span>
             </button>
           ))}
-        </div>
+        </div></Fit>
       )}
       </Centered>
       {menu && (

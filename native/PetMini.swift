@@ -308,7 +308,7 @@ final class Capsule: NSView {
         let speed = st == "needs-input" ? 5.0 : 2.4
         let base: Float = st == "running" || st == "needs-input" ? 0.35 : 0.25
         layer?.shadowColor = statusColor(st).cgColor
-        layer?.shadowRadius = 12
+        layer?.shadowRadius = 8
         layer?.shadowOpacity = base + 0.3 * Float(abs(sin(time * speed / 2)))
         layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: bounds.height / 2, cornerHeight: bounds.height / 2, transform: nil)
     }
@@ -408,7 +408,7 @@ final class DetailContent: NSView {
         return c == "Thinking" ? (labels["thinking"] ?? "Thinking…") : c
     }
     static func height(for live: Live?, hasCurrent: Bool) -> CGFloat {
-        12 + 18 + 14 + (hasCurrent ? 34 : 0) + CGFloat(min(live?.steps.count ?? 0, 5)) * 19 + 10 + 30
+        12 + 18 + 14 + (hasCurrent ? 34 : 0) + CGFloat(min(live?.steps.filter { $0.status != "running" }.count ?? 0, 5)) * 19 + 10 + 36
     }
     override func draw(_ dirtyRect: NSRect) {
         let t = ProcessInfo.processInfo.systemUptime
@@ -451,7 +451,7 @@ final class DetailContent: NSView {
             (cur as NSString).draw(with: NSRect(x: box.minX + 30, y: box.midY - 8, width: box.width - 38, height: 16), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: small)
             y += 34
         }
-        for step in (live?.steps ?? []).suffix(5) {
+        for step in (live?.steps ?? []).filter({ $0.status != "running" }).suffix(5) {
             let mark: String, mc: NSColor
             switch step.status {
             case "done": mark = "✓"; mc = statusColor("ready")
@@ -465,7 +465,7 @@ final class DetailContent: NSView {
         }
         y += 4
         NSColor(calibratedWhite: 1, alpha: 0.1).setFill(); NSRect(x: 12, y: y, width: w, height: 1).fill()
-        let foot = live.map { (labels["stepsDone"] ?? "%d steps done").replacingOccurrences(of: "%d", with: String($0.done)) } ?? ""
+        let foot = live.map { (labels["stepsDone"] ?? "%d done").replacingOccurrences(of: "%d", with: String($0.done)) } ?? ""
         (foot as NSString).draw(at: NSPoint(x: 12, y: y + 10), withAttributes: dim)
     }
 }
@@ -694,7 +694,8 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         let detailH: CGFloat = showDetail ? DetailContent.height(for: top?.live, hasCurrent: top?.status == "needs-input" || top?.live?.current != nil) + 6 : 0
         let expanded = chatOpen || trayOpen
         let threadCount = min(state.threads.count, 6)
-        let pillH: CGFloat = showPill ? 38 : 0
+        // Extra room around the capsule so its glow is never clipped by the window edge.
+        let pillH: CGFloat = showPill ? 68 : 0
         var panelsH: CGFloat = controlsVisible ? 40 : 0
         if chatOpen { panelsH += 44 }
         if trayOpen { panelsH += CGFloat(max(1, threadCount)) * 30 + 40 }
@@ -752,7 +753,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             detail.status = top?.status ?? "running"; detail.title = top?.title ?? ""; detail.live = top?.live; detail.labels = state.labels
             openButton.title = label(state, "open", "Open")
             openButton.sizeToFit()
-            openButton.frame = NSRect(x: w - openButton.frame.width - 10, y: detailH - 6 - 32, width: openButton.frame.width, height: 26)
+            openButton.frame = NSRect(x: w - openButton.frame.width - 10, y: detailH - 6 - 32, width: openButton.frame.width, height: 24)
             y += detailH
         }
         capsule.isHidden = !showPill
@@ -763,9 +764,9 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             capsule.content.title = running ? (top.live?.current.flatMap { $0 == "Thinking" ? nil : $0 } ?? top.title) : top.title
             capsule.content.startedAt = top.live?.startedAt
             capsule.content.endedAt = top.live?.endedAt
-            let w = capsule.preferredWidth(max: width - 16)
-            let x = min(max(center - w / 2, 4), width - w - 4)
-            capsule.frame = NSRect(x: x, y: y + 2, width: w, height: 32)
+            let w = capsule.preferredWidth(max: width - 44)
+            let x = min(max(center - w / 2, 22), width - w - 22)
+            capsule.frame = NSRect(x: x, y: y + 22, width: w, height: 32)
             capsule.needsLayout = true
             y += pillH
         }

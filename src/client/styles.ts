@@ -48,6 +48,7 @@ export const STYLES = `
 .dsh-pets-stack.below { top: calc(100% + 4px); flex-direction: column; }
 .dsh-pets-stack.above { bottom: calc(100% + 4px); flex-direction: column-reverse; }
 .dsh-pets-stack > * { pointer-events: auto; }
+.dsh-pets-fit { display: flex; justify-content: center; pointer-events: auto; }
 .dsh-pets-float-top { position: absolute; left: 50%; bottom: calc(100% + 6px); display: flex; flex-direction: column; align-items: center; }
 .dsh-pets-app > * { pointer-events: auto; }
 .dsh-pets-app > .dsh-pets-stack { pointer-events: none; }
