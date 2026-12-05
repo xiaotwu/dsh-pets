@@ -16,7 +16,9 @@ export interface AppPetActions {
   newChat: (text: string) => Promise<void>
 }
 
-const POS_KEY = 'dsh-pets:position'
+const POS_KEY = 'dsh-pets:position-v2'
+const PANEL_W = 264
+const EDGE = 8
 interface Pos { right: number; bottom: number }
 
 /**
@@ -35,12 +37,22 @@ function clampPos(p: Pos, w: number, h: number): Pos {
   }
 }
 
-function loadPos(): Pos {
+/** The saved position, or undefined for the default one. */
+function loadPos(): Pos | undefined {
   try {
     const v = JSON.parse(localStorage.getItem(POS_KEY) ?? '') as Pos
     if (Number.isFinite(v.right) && Number.isFinite(v.bottom)) return v
   } catch { /* default */ }
-  return { right: 28, bottom: 96 }
+  return undefined
+}
+
+/**
+ * Bottom right, but far enough from the edge that a panel (264px) fits centred over the pet, so the
+ * pet and its toolbar sit under the middle of the panel. Panels only slide sideways when the pet is
+ * dragged closer to an edge than that.
+ */
+function defaultPos(petW: number): Pos {
+  return { right: Math.max(28, Math.round(PANEL_W / 2 + EDGE - petW / 2)), bottom: 96 }
 }
 
 /** Request from outside (shortcut / Mini) to open Quick Chat. */
@@ -54,7 +66,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const state = useStore(s => s.state)
   const threads = useStore(s => s.threads)
   const live = useStore(s => s.live)
-  const [pos, setPos] = useState<Pos>(loadPos)
+  const [pos, setPos] = useState<Pos | undefined>(loadPos)
   const [hover, setHover] = useState(false)
   // Hover is judged by geometry, not by enter/leave pairs alone: a fast jump can deliver mouseleave
   // without a matching mouseenter, and an inactive window gets spurious "left the window" leaves
@@ -139,7 +151,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const scale = state.settings.scale
   const petH = pet ? Math.round(132 * scale) : 40
   const petW = pet ? Math.round(petH * pet.cellWidth / pet.cellHeight) : 132
-  const at = clampPos(pos, petW, petH)
+  const at = clampPos(pos ?? defaultPos(petW), petW, petH)
   // Panels open below the pet, or above it when the pet sits near the bottom. Everything stays centred on the pet.
   const below = at.bottom > 240
   const animation = oneShot ?? animationFor(status)
@@ -149,7 +161,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
-    drag.current = { x: e.clientX, y: e.clientY, start: pos, moved: false }
+    drag.current = { x: e.clientX, y: e.clientY, start: at, moved: false }
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
   }
   const onPointerMove = (e: React.PointerEvent) => {
