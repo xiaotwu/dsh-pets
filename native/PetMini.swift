@@ -541,6 +541,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     let controls = Card()
     /// ⌃ Collapse: a separate glass chip beside the bar, so the bar never changes width and ✎ / 🔔 never move.
     let collapseChip = Card()
+    var collapseSymbol = "chevron.up"
     let chatCard = Card()
     let trayCard = Card()
     let field = NSTextField()
@@ -792,6 +793,13 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         badge.isHidden = state.status == "idle"
         badge.layer?.backgroundColor = statusColor(state.status).cgColor
         (buttons["collapse"])?.isHidden = !expanded
+        // Collapse points back toward the bar: up when the panels open below it, down when they open above.
+        let chevron = below ? "chevron.up" : "chevron.down"
+        if collapseSymbol != chevron {
+            collapseSymbol = chevron
+            buttons["collapse"]?.image = NSImage(systemSymbolName: chevron, accessibilityDescription: "Collapse")?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .medium, scale: .medium))
+        }
 
         panel.setFrame(NSRect(x: winX, y: winY, width: width, height: height), display: true)
         root.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))

@@ -222,7 +222,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
         </button>
         {(chat || tray) && (
           <button type="button" className="dsh-pets-collapse" title={t.collapse} onClick={() => { setChat(false); setTray(false) }}>
-            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d={below ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         )}
       </div></Fit>
