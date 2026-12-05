@@ -15,7 +15,7 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
 | Interaction | Drag to move (the position is remembered). Click to make the pet react. Right-click for a menu. v2 sheets follow the pointer with their gaze in 16 directions. Reduce Motion shows still frames. |
 | Global shortcut | ⌥Space opens Quick Chat from any app. In app-only mode it brings DeepSeek Harness forward and opens the in-app Quick Chat. It can be turned off. |
 | `/pet` | Type it in the composer to show or hide the pet. |
-| Settings → Pets | Choose a pet, display mode, size and shortcut, and rename or delete imported pets. **Import** takes a codex-pets.net link or pet id (collections too), a GitHub repository / folder / file link, a direct .zip/.png/.webp link, a local path, or a chosen file. **Create** opens a clean chat for hatching a new pet. |
+| Settings → Pets | Choose a pet, display mode, size and shortcut, and rename or delete imported and created pets. **Import** takes a codex-pets.net link or pet id (collections too), a GitHub repository / folder / file link, a direct .zip/.png/.webp link, a local path, or a chosen file. **Create** opens a clean chat in the **Pets** workspace for hatching a new pet. |
 | Create pet | Describe a pet. A new chat runs the bundled `hatch-pet` skill, which follows the Codex create-pet flow:<br>• generates a canonical base and pose strips with **dsh-image-gen**;<br>• `bin/pet-pack` keys out the background, finds each pose, registers scale and baseline, mirrors the left run, and assembles a Codex v2 sheet with a QA contact sheet. |
 
 ## Codex Pets compatibility
@@ -30,7 +30,28 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
   - 192×208 cells: v1 1536×1872 (9 rows) or v2 1536×2288 (11 rows, including 16 look directions);
   - HD sheets with the same cell aspect ratio, such as 384×416 cells. The built-in pet ships in HD for crisp Retina rendering.
 - Row order: idle, running-right, running-left, waving, jumping, failed, waiting, running, review, look 0–157.5°, look 180–337.5°.
-- Created and imported pets live in `~/.dsh/pets/pets/<id>/` in the Codex layout, so they can be copied back to Codex. Use `pet-pack --cell 192` to get a standard 1536-wide sheet.
+- Created and imported pets are stored in the Codex layout (see **Files**), so they can be copied back to Codex. Use `pet-pack --cell 192` to get a standard 1536-wide sheet.
+
+## Files
+
+Everything dsh-pets writes lives in `~/.dsh/pets/`:
+
+```
+~/.dsh/pets/
+├─ settings.json             pet, display mode, size, shortcut
+├─ mini-state.json           state for the floating window (written by the plugin)
+├─ mini-actions.jsonl        actions from the floating window (read by the plugin)
+├─ mini-window.json          the floating window's position
+├─ imported/<id>/            pets added with Import: pet.json + spritesheet
+└─ created/                  the "Pets" workspace that Create opens chats in
+   ├─ <id>/                  finished pets: pet.json + spritesheet.png (a complete Codex pet folder)
+   ├─ .work/<id>/            one pet's working files: brief.md, refs/, raw/, base, strips/, qa/
+   └─ dsh-image-gen/         dsh-image-gen saves each result here first; the skill files it into raw/
+```
+
+- `<id>` is lowercase kebab-case and unique across `created/` and `imported/`.
+- Deleting a created pet in Settings also deletes its `.work/<id>/`.
+- Folders from versions before 0.9 (`~/.dsh/pets/pets/`) are moved into this layout on first start.
 
 ## Dependency: dsh-image-gen
 

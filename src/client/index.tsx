@@ -114,6 +114,10 @@ async function petChat(ctx: Ctx, petsDir: string): Promise<string> {
     const items: Array<{ workspaceId: string; path: string }> = workspaces.list?.getSnapshot?.().items ?? []
     let workspace = items.find(item => item.path === petsDir)
     if (!workspace) {
+      // Before 0.9 the workspace was the old pet library folder, which has since moved: label it as old.
+      const legacyPath = petsDir.replace(/\/created\/?$/, '/pets')
+      const legacy = items.find(item => item.path === legacyPath)
+      if (legacy) await workspaces.rename?.(legacy.workspaceId, 'Pets (old)').catch(() => undefined)
       workspace = await workspaces.create({ path: petsDir })
       await workspaces.rename?.(workspace!.workspaceId, 'Pets').catch(() => undefined)
     }

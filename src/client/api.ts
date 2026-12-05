@@ -3,7 +3,7 @@
 export interface PetRecord {
   key: string
   id: string
-  source: 'builtin' | 'imported' | 'codex'
+  source: 'builtin' | 'created' | 'imported' | 'codex'
   displayName: string
   description: string
   mediaType: string

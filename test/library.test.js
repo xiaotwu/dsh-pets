@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -92,4 +92,43 @@ test('activity tracker follows a turn: current action, steps, errors and timing'
   assert.deepEqual([v.startedAt, v.endedAt, v.done, v.steps[0].status], [1000, 5000, 1, 'error'])
   assert.equal(changes, 4)
   assert.equal(describeTool('str_replace_editor', '{"path":"/x/auth.ts"}'), 'Edit auth.ts')
+})
+
+test('migrates the old pets/ layout into created/ and imported/', () => {
+  const { lib, dir } = fixture()
+  const legacy = join(dir, 'data', 'pets')
+  for (const id of ['made', 'got']) {
+    mkdirSync(join(legacy, id), { recursive: true })
+    cpSync(join(whale, 'spritesheet.png'), join(legacy, id, 'spritesheet.png'))
+    writeFileSync(join(legacy, id, 'pet.json'), JSON.stringify({ id, displayName: id, spritesheetPath: 'spritesheet.png' }))
+  }
+  mkdirSync(join(legacy, '.pet-build', 'made', 'strips'), { recursive: true })
+  writeFileSync(join(legacy, '.pet-build', 'made', 'brief.md'), '# Made')
+  mkdirSync(join(legacy, 'dsh-image-gen'), { recursive: true })
+  writeFileSync(join(legacy, 'dsh-image-gen', 'image-1.png'), 'x')
+
+  assert.deepEqual(lib.migrateLegacy(), { 'imported:made': 'created:made' })
+  const keys = lib.list().map(p => p.key)
+  assert.ok(keys.includes('created:made'))
+  assert.ok(keys.includes('imported:got'))
+  assert.ok(existsSync(join(dir, 'data', 'created', '.work', 'made', 'brief.md')))
+  assert.ok(existsSync(join(dir, 'data', 'created', 'dsh-image-gen', 'image-1.png')))
+  assert.ok(!existsSync(legacy))
+  assert.deepEqual(lib.migrateLegacy(), {})
+})
+
+test('created pets are labelled, renamable, and removed with their working files', () => {
+  const { lib, dir } = fixture()
+  const made = join(dir, 'data', 'created', 'made')
+  mkdirSync(made, { recursive: true })
+  cpSync(join(whale, 'spritesheet.png'), join(made, 'spritesheet.png'))
+  writeFileSync(join(made, 'pet.json'), JSON.stringify({ id: 'made', displayName: 'Made', spritesheetPath: 'spritesheet.png' }))
+  mkdirSync(join(dir, 'data', 'created', '.work', 'made'), { recursive: true })
+  const pet = lib.find('created:made')
+  assert.equal(pet.source, 'created')
+  assert.equal(pet.removable, true)
+  assert.equal(lib.rename('created:made', 'Made 2').displayName, 'Made 2')
+  assert.equal(lib.remove('created:made'), true)
+  assert.ok(!existsSync(made))
+  assert.ok(!existsSync(join(dir, 'data', 'created', '.work', 'made')))
 })

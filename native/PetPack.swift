@@ -50,7 +50,7 @@ let id = (args["id"] ?? args["name"] ?? "custom-pet").lowercased()
 guard !id.isEmpty else { fail("--id must contain letters or digits") }
 let name = args["name"] ?? id
 let petDescription = args["description"] ?? ""
-let outRoot = args["out"] ?? (NSHomeDirectory() + "/.dsh/pets/pets")
+let outRoot = args["out"] ?? (NSHomeDirectory() + "/.dsh/pets/created")
 let CW = Int(args["cell"] ?? "384") == 192 ? 192 : 384
 let CH = CW * 208 / 192
 let qaDir = args["qa"]

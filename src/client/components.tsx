@@ -24,7 +24,7 @@ function Row({ title, description, children }: { title: string; description?: st
 function PetCard({ pet, selected, onSelect }: { pet: PetRecord; selected: boolean; onSelect: () => void }) {
   const t = strings()
   const [hover, setHover] = useState(false)
-  const source = { builtin: t.builtin, imported: t.imported, codex: t.codex }[pet.source]
+  const source = { builtin: t.builtin, created: t.created, imported: t.imported, codex: t.codex }[pet.source]
   return (
     <div className={`dsh-pets-card${selected ? ' selected' : ''}`}
       onMouseEnter={() => { setHover(true) }} onMouseLeave={() => { setHover(false) }}>
