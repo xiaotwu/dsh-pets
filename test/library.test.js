@@ -132,3 +132,11 @@ test('created pets are labelled, renamable, and removed with their working files
   assert.ok(!existsSync(made))
   assert.ok(!existsSync(join(dir, 'data', 'created', '.work', 'made')))
 })
+
+test('renders the spritesheet@2x copy when a pet folder has one', () => {
+  const { lib, dir } = fixture()
+  cpSync(join(whale, 'spritesheet.png'), join(dir, 'linked-pets', 'blob', 'spritesheet@2x.png'))
+  const pet = lib.list().find(p => p.key === 'linked:blob')
+  assert.ok(pet.spritesheetPath.endsWith('spritesheet@2x.png'))
+  assert.equal(pet.cellWidth, 384)
+})

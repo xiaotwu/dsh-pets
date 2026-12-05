@@ -24,11 +24,14 @@ Pick the mode from the request:
 
 This chat runs in the **Pets** workspace, `{{CREATED_DIR}}`. Writing anywhere inside it needs no extra permission; write nothing outside it.
 
+**Check this before anything else.** If the working directory is not `{{CREATED_DIR}}`, or you cannot run shell commands or `generate_image` here, stop at once and tell the user, in their language, to start the pet from `/pet create <description>` or **Settings → Pets → Create**, which open a Standard-mode chat in the Pets workspace. Do not generate anything first.
+
 ```
 {{CREATED_DIR}}/
 ├─ <id>/                       the installed pet, written only by pet-pack
 │  ├─ pet.json
-│  └─ spritesheet.png
+│  ├─ spritesheet.png          the standard sheet (192×208 cells, 1536 wide)
+│  └─ spritesheet@2x.png       the same sheet in HD (384×416 cells), which the app renders
 ├─ .work/<id>/                 everything else for this pet
 │  ├─ brief.md                 section 1
 │  ├─ refs/ref-<n>.<ext>       reference images from the user, if any
@@ -247,4 +250,4 @@ Ask whether they want changes. Apply any feedback to the affected strips only (b
 
 1. `{{CREATED_DIR}}/dsh-image-gen/` holds no file from this run; everything is in `raw/`.
 2. Tell the user, in their language, that `<Name>` is installed. It appears in **Settings → Pets** with the label **Created**; selecting it there, or typing `/pet use <Name>`, makes it the active pet.
-3. Mention that `{{CREATED_DIR}}/<id>/` is a complete pet folder in the standard pet format, so it also works in Codex Pets. For the 1536-pixel-wide sheet, run pet-pack again with `--cell 192` and another `--out` folder.
+3. Mention that `{{CREATED_DIR}}/<id>/` is a complete pet folder in the standard pet format: `spritesheet.png` has the standard size, so the folder also works in Codex Pets as is, and `spritesheet@2x.png` is the HD copy.

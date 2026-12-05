@@ -53,6 +53,33 @@ do {
         if a.hasPrefix("--") { key = String(a.dropFirst(2)); args[key!] = "" } else if let k = key { args[k] = a; key = nil }
     }
 }
+/// Half-size copy of an HD sheet: the standard 1536-wide sheet other pet apps expect.
+func standardSize(_ img: CGImage) -> CGImage? {
+    let w = img.width / 2, h = img.height / 2
+    guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    c.interpolationQuality = .high
+    c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+    return c.makeImage()
+}
+func writePNGFile(_ image: CGImage, _ path: String) -> Bool {
+    guard let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return false }
+    CGImageDestinationAddImage(dest, image, nil)
+    return CGImageDestinationFinalize(dest)
+}
+
+// MARK: downscale
+// `--downscale <hd sheet> --to <file>` writes the standard-size copy of an existing HD (384-cell) sheet.
+if let input = args["downscale"] {
+    guard let output = args["to"], !output.isEmpty else { fail("--downscale needs --to <file>") }
+    guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: input) as CFURL, nil),
+          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { fail("--downscale: cannot read \(input)") }
+    guard img.width == 3072, [3744, 4576].contains(img.height) else { fail("--downscale: \(input) is not an HD 3072-wide pet sheet") }
+    guard let small = standardSize(img), writePNGFile(small, output) else { fail("--downscale: cannot write \(output)") }
+    report = ["ok": true, "out": output, "size": "\(small.width)x\(small.height)"]
+    emit(0)
+}
+
 guard let stripsDir = args["strips"], !stripsDir.isEmpty else { fail("--strips <dir> is required") }
 let id = (args["id"] ?? args["name"] ?? "custom-pet").lowercased()
     .replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
@@ -792,8 +819,18 @@ if gates && hasLook, let qa = qaDir {
 // MARK: write
 let petDir = (outRoot as NSString).appendingPathComponent(id)
 try? FileManager.default.createDirectory(atPath: petDir, withIntermediateDirectories: true)
+// spritesheet.png is always the standard 1536-wide sheet, so the folder works as is in any compatible pet
+// app; an HD build also writes spritesheet@2x.png, which DeepSeek Harness prefers for crisp Retina rendering.
 let sheetPath = (petDir as NSString).appendingPathComponent("spritesheet.png")
-writePNG(final, sheetPath)
+let hdPath = (petDir as NSString).appendingPathComponent("spritesheet@2x.png")
+if CW == 384 {
+    writePNG(final, hdPath)
+    guard let small = standardSize(final) else { fail("cannot build the standard-size sheet") }
+    writePNG(small, sheetPath)
+} else {
+    writePNG(final, sheetPath)
+    try? FileManager.default.removeItem(atPath: hdPath)
+}
 let manifest: [String: Any] = ["id": id, "displayName": name, "description": petDescription,
                                "spritesheetPath": "spritesheet.png", "spriteVersionNumber": hasLook ? 2 : 1]
 try! JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
@@ -801,6 +838,7 @@ try! JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, 
 
 report["dir"] = petDir
 report["spritesheet"] = sheetPath
+if CW == 384 { report["spritesheetHD"] = hdPath }
 
 report["installed"] = true
 emit(0)

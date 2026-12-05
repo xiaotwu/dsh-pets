@@ -31,7 +31,7 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
 - **Sheets:** 8 columns.
   - Supported sizes: 192×208 cells, either v1 1536×1872 (9 rows) or v2 1536×2288 (11 rows, including 16 look directions); also HD sheets with the same cell ratio, such as 384×416 cells. The built-in pet ships in HD for crisp Retina rendering.
   - Row order: idle, running-right, running-left, waving, jumping, failed, waiting, running, review, look 0–157.5°, look 180–337.5°.
-- **Exporting:** every created and imported pet is a standard pet folder (see **Files**), so it can be copied into a Codex Pets folder as is. Use `pet-pack --cell 192` for a 1536-wide sheet.
+- **Exporting:** every created and imported pet is a standard pet folder (see **Files**), so it can be copied into a Codex Pets folder as is. A created pet's `spritesheet.png` has the standard size; the HD copy the app renders sits beside it as `spritesheet@2x.png`.
 
 ## Files
 
@@ -45,7 +45,7 @@ Everything dsh-pets writes lives in `~/.dsh/pets/`:
 ├─ mini-window.json          the floating window's position
 ├─ imported/<id>/            pets added with Import: pet.json + spritesheet
 └─ created/                  the "Pets" workspace that Create opens chats in
-   ├─ <id>/                  finished pets: pet.json + spritesheet.png
+   ├─ <id>/                  finished pets: pet.json, spritesheet.png and its HD copy spritesheet@2x.png
    ├─ .work/<id>/            one pet's working files: brief.md, refs/, raw/, base, strips/, qa/
    └─ dsh-image-gen/         dsh-image-gen saves each result here first; the skill files it into raw/
 ```
