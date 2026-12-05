@@ -54,11 +54,15 @@ export interface LiveView {
 
 export interface PetEvent {
   seq: number
-  type: 'open-thread' | 'new-chat' | 'focus-app' | 'settings' | 'library' | 'quick-chat' | 'activity'
+  type: 'open-thread' | 'new-chat' | 'focus-app' | 'settings' | 'library' | 'quick-chat' | 'activity' | 'pet-chat'
   id?: string
   text?: string
   settings?: PetSettings
   live?: Record<string, LiveView>
+  /** pet-chat: the request for hatch-pet, the chat the /pet command came from, and its attached images. */
+  prompt?: string
+  sessionId?: string
+  attachments?: Array<{ attachmentId: string; mediaType: string; bytes: number; width: number; height: number; name?: string }>
 }
 
 function url(path: string): string {
@@ -91,6 +95,10 @@ export const api = {
       method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: await file.arrayBuffer(),
     })
   },
+  /** Save a reference image into the Pets workspace; returns its absolute path. */
+  reference: (data: Uint8Array, ext: string) => call<{ path: string }>(`reference?ext=${encodeURIComponent(ext)}`, {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: data,
+  }),
   events: (after: number, signal: AbortSignal) => call<{ seq: number; events: PetEvent[] }>(`events?after=${after}`, { signal }),
   spriteUrl: (pet: PetRecord) => `${url('sprite')}?key=${encodeURIComponent(pet.key)}&rev=${pet.revision}`,
 }

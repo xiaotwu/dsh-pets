@@ -140,6 +140,7 @@ function listen(ctx: Ctx): Disposer {
       case 'quick-chat': globalThis.focus?.(); requestQuickChat(); break
       case 'settings': case 'library': void refresh(); break
       case 'activity': if (event.live) set({ live: event.live }); break
+      case 'pet-chat': if (event.prompt) startPetChat(ctx, event).catch((error: unknown) => { console.warn('[dsh-pets] /pet chat failed', error) }); break
     }
   }
   void (async () => {
@@ -159,10 +160,33 @@ function listen(ctx: Ctx): Disposer {
   return () => { controller.abort() }
 }
 
-async function toggleVisible(): Promise<void> {
-  const current = get().state ?? await api.state()
-  await api.settings({ visible: !current.settings.visible })
-  await refresh()
+/**
+ * `/pet create | repair | upgrade`: copy the images attached to the command into the Pets workspace, then
+ * open a Pets chat, send the hatch-pet request there and show it.
+ */
+async function startPetChat(ctx: Ctx, event: PetEvent): Promise<void> {
+  const { petsDir } = await api.create()
+  const paths: string[] = []
+  if (event.sessionId && event.attachments?.length) {
+    await ctx.sessions.using(event.sessionId, { source: 'controllerOperation' }, async (reference: any) => {
+      const binding = await reference.ready
+      for (const attachment of event.attachments ?? []) {
+        const read = await binding.session.readAttachment(attachment)
+        const data: Uint8Array | undefined = read?.ok === false ? undefined : (read?.value ?? read)?.data
+        if (!data) continue
+        const ext = attachment.mediaType.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png'
+        paths.push((await api.reference(data, ext)).path)
+      }
+    })
+  }
+  const text = paths.length > 0 ? `${event.prompt}\n\nReference images: ${paths.join(', ')}` : event.prompt!
+  const id = await petChat(ctx, petsDir)
+  openThread(ctx, id)
+  await ctx.sessions.using(id, { source: 'controllerOperation' }, async (reference: any) => {
+    const binding = await reference.ready
+    const result = await binding.session.prompt([{ type: 'text', text }], 'queue')
+    if (result && result.ok === false) throw new Error(String(result.error?.message ?? 'prompt rejected'))
+  })
 }
 
 export function apply(ctx: Ctx): void {
@@ -196,14 +220,5 @@ export function apply(ctx: Ctx): void {
     id: 'dsh-pets',
   }, ({ size, active }: { size?: number; active?: boolean }) => <PetsIcon size={size ?? 16} active={active === true} />))
 
-  ctx.inject(['commandUi'], (scope) => {
-    // register() rides the caller's fiber, so the command leaves with this scope.
-    scope.get('commandUi').register({
-      name: 'pet',
-      label: () => '/pet',
-      description: () => strings().commandLabel,
-      available: () => true,
-      ui: { kind: 'action', run: () => { toggleVisible().catch((error: unknown) => { console.warn('[dsh-pets]', error) }) } },
-    })
-  })
+  // `/pet` is a Host command (lib/index.js) so it can take a description and attached images.
 }

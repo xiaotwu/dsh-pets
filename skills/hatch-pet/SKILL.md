@@ -1,7 +1,7 @@
 ---
 name: hatch-pet
-description: Create, repair or re-check an animated DeepSeek Harness pet from a character idea, brand or reference images. Generates every frame with the dsh-image-gen tools, checks each row as it is made, assembles a v2 sprite sheet (9 animation states + 16 look directions) with pet-pack, shows the motion, and installs the pet into the Pets library.
-whenToUse: The user asks to create, hatch, design, redraw, fix or check a pet / desktop companion for the Pets feature. Not for real-world animals, a single standalone image, or pets of other apps and games; if the request could mean those, ask first.
+description: Create, repair, upgrade or re-check an animated DeepSeek Harness pet from a character idea, brand or reference images. Generates every frame with the dsh-image-gen tools, checks each row as it is made, assembles a v2 sprite sheet (9 animation states + 16 look directions) with pet-pack, shows the motion, and installs the pet into the Pets library.
+whenToUse: The user asks to create, hatch, design, redraw, fix, upgrade or check a pet / desktop companion for the Pets feature, or a /pet command sent a request here. Not for real-world animals, a single standalone image, or pets of other apps and games; if the request could mean those, ask first.
 ---
 
 # Hatch a pet
@@ -10,9 +10,12 @@ Make an original, consistent pet that reads clearly at about 130 pixels tall, an
 
 Run this in a **Standard mode** chat with **Workspace Write** permission and a strong image-capable model. New chats, including the one Create opens, start in Standard mode; keep it. Minimal mode cannot load this skill, and PTC mode routes every tool call through code, so the images never appear in the chat and are easy to skip checking.
 
+Requests often arrive from the `/pet` command, which opens this chat and sends one line such as "Use the hatch-pet skill to create a new pet: …", "… in Repair mode for …" or "… in Upgrade mode for …", sometimes followed by `Reference images: <paths>`. Treat those paths as the user's attached references (copy them into `refs/`) and the rest of the line as the user's request.
+
 Pick the mode from the request:
 - **Create** (default): the whole workflow below.
-- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (step 3 or 4), then repeat steps 5 and 6.
+- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (step 3 or 4), then repeat steps 5 and 6. A pet without working files (built-in, imported or Codex) is repaired by treating its current sheet as the reference image of a Create run with the same id.
+- **Upgrade** a 9-row pet to sixteen look directions: keep its rows exactly. Start `.work/<id>/`, use the existing sheet as the identity reference, do step 4 only (`look-cardinals`, `look-a`, `look-b`), then hatch with `--from-sheet "<existing sheet>"` added to the step 5 command, so rows 0–8 are copied unchanged.
 - **Check only**: run step 5 on the existing strips and report; generate nothing and install nothing new.
 
 ## Where everything goes

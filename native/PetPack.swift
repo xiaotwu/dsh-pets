@@ -63,6 +63,18 @@ let outRoot = args["out"] ?? (NSHomeDirectory() + "/.dsh/pets/created")
 let CW = Int(args["cell"] ?? "384") == 192 ? 192 : 384
 let CH = CW * 208 / 192
 let qaDir = args["qa"]
+/// --from-sheet: an existing v1 or v2 sheet whose rows fill every state that has no strip (upgrading a
+/// 9-row pet to v2 needs only the look strips, while rows 0-8 stay exactly as approved).
+let fromSheet: CGImage? = {
+    guard let path = args["from-sheet"] else { return nil }
+    guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { fail("--from-sheet: cannot read \(path)") }
+    let cw = img.width / 8, ch = cw * 208 / 192
+    guard img.width % 8 == 0, ch > 0, img.height % ch == 0, [9, 11].contains(img.height / ch) else {
+        fail("--from-sheet: \(path) is not an 8-column v1 or v2 pet sheet")
+    }
+    return img
+}()
 
 // MARK: pixels
 struct Bitmap {
@@ -428,7 +440,7 @@ struct Prepared { let state: String; let poses: [Pose]; let mirrored: Bool; let 
 func prepare(_ spec: Spec, mirrorFrom: Spec? = nil) -> Prepared? {
     let source = mirrorFrom ?? spec
     guard let url = findFile(source.file), var bmp = load(url) else {
-        if spec.state == "idle" { fail("missing strip idle.png in \(stripsDir)") }
+        if spec.state == "idle" && fromSheet == nil { fail("missing strip idle.png in \(stripsDir)") }
         return nil
     }
     if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) {
@@ -584,8 +596,26 @@ if gates {
 let rows = hasLook ? 11 : 9
 let W = CW * 8, H = CH * rows
 let sheet = newCanvas(W, H)
+/// Copy one row of the --from-sheet sheet into the new sheet, cell by cell at the new cell size.
+func copyRow(_ img: CGImage, row: Int) -> Bool {
+    let cw = img.width / 8, ch = cw * 208 / 192
+    guard (row + 1) * ch <= img.height else { return false }
+    sheet.saveGState()
+    sheet.interpolationQuality = .high
+    for c in 0..<8 {
+        guard let cell = img.cropping(to: CGRect(x: c * cw, y: row * ch, width: cw, height: ch)) else { continue }
+        sheet.draw(cell, in: CGRect(x: c * CW, y: H - (row + 1) * CH, width: CW, height: CH))
+    }
+    sheet.restoreGState()
+    return true
+}
 for (row, idx) in [0, 1, 2, 3, 4, 5, 6, 7, 8].enumerated() {
     let spec = SPECS[idx]
+    if findFile(spec.file) == nil, let base = fromSheet, copyRow(base, row: row) {
+        frameCounts[spec.state] = [6, 8, 8, 4, 5, 8, 6, 6, 6][row]
+        warnings.append("\(spec.state): kept from --from-sheet")
+        continue
+    }
     let mirror = spec.state == "running-left" && findFile("running-left") == nil
     guard let p = prepare(spec, mirrorFrom: mirror ? SPECS[1] : nil) else {
         warnings.append("\(spec.state): no strip; row left empty"); frameCounts[spec.state] = 0; continue

@@ -6,7 +6,6 @@ export const STYLES = `
 .dsh-pets-row-text { min-width: 0; }
 .dsh-pets-row-title { font-size: 14px; line-height: 20px; }
 .dsh-pets-row-desc { margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
-.dsh-pets-row-note { margin-top: 2px; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 11px; line-height: 16px; opacity: .85; }
 .dsh-pets-row-control { display: flex; align-items: center; gap: 8px; flex: none; }
 .dsh-pets-library-head { border-bottom: none; padding-bottom: 12px; }
 .dsh-pets-size { display: flex; align-items: center; gap: 10px; }
