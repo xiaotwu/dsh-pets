@@ -699,8 +699,11 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         var panelsH: CGFloat = controlsVisible ? 40 : 0
         if chatOpen { panelsH += 44 }
         if trayOpen { panelsH += CGFloat(max(1, threadCount)) * 30 + 40 }
-        // Open the panels below the pet when there is room, otherwise above it.
-        let below = anchor.y - panelsH >= screen.minY
+        // Open the panels below the pet when there is room for the largest of them, otherwise above it.
+        // Deciding on the largest keeps the side stable: opening Quick Chat or the thread list never
+        // moves the controls bar out from under the pointer.
+        let roomNeeded: CGFloat = 40 + max(44, CGFloat(max(1, threadCount)) * 30 + 40)
+        let below = anchor.y - roomNeeded >= screen.minY
         let height = max(detailH + pillH + petH + panelsH + 4, 44)
 
         // Keep the window on screen; the pet keeps its anchor inside it.
