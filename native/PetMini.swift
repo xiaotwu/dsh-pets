@@ -539,6 +539,8 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     var detailOpen = false
     let sprite = SpriteView()
     let controls = Card()
+    /// ⌃ Collapse: a separate glass chip beside the bar, so the bar never changes width and ✎ / 🔔 never move.
+    let collapseChip = Card()
     let chatCard = Card()
     let trayCard = Card()
     let field = NSTextField()
@@ -587,7 +589,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             self.layout()
         }
         root.onMenu = { [weak self] event in self?.showMenu(event) }
-        [detailCard, capsule, sprite, controls, chatCard, trayCard].forEach { root.addSubview($0) }
+        [detailCard, capsule, sprite, controls, collapseChip, chatCard, trayCard].forEach { root.addSubview($0) }
         detailCard.addSubview(detail)
         openButton.bezelStyle = .accessoryBarAction
         openButton.target = self
@@ -720,24 +722,21 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             view.frame = r
             return r
         }
-        let barWidth: CGFloat = expanded ? 132 : 92
+        let barWidth: CGFloat = 92
         func panels() {
             let order: [String] = below ? ["controls", "chat", "tray"] : ["tray", "chat", "controls"]
             for item in order {
                 switch item {
                 case "controls":
                     controls.isHidden = !controlsVisible
+                    if !controlsVisible { collapseChip.isHidden = true }
                     if controlsVisible {
-                        // Centre the two-button bar; ⌃ only extends it to the right, so ✎ and 🔔 never move.
-                        // Near the right edge ⌃ goes on the left instead.
-                        let baseX = center - 92 / 2
-                        let extendLeft = expanded && baseX + barWidth > width - 4
-                        let x = min(max(extendLeft ? baseX - 40 : baseX, 4), width - barWidth - 4)
+                        // The bar is centred on the pet; ⌃ sits beside it on the right, or on the left near the edge.
+                        let x = min(max(center - barWidth / 2, 4), width - barWidth - 4)
                         controls.frame = NSRect(x: x, y: y, width: barWidth, height: 34)
-                        buttons["collapse"]?.frame.origin.x = extendLeft ? 8 : 88
-                        buttons["chat"]?.frame.origin.x = extendLeft ? 48 : 8
-                        buttons["tray"]?.frame.origin.x = extendLeft ? 88 : 48
-                        badge.frame.origin.x = (extendLeft ? 88 : 48) + 22
+                        collapseChip.isHidden = !expanded
+                        let chipX = x + barWidth + 4 + 38 <= width - 4 ? x + barWidth + 4 : x - 4 - 38
+                        collapseChip.frame = NSRect(x: chipX, y: y, width: 38, height: 34)
                         y += 40
                     }
                 case "chat":
@@ -799,7 +798,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     }
 
     func buildControls() {
-        func make(_ id: String, _ symbol: String, _ tip: String, _ x: CGFloat) {
+        func make(_ id: String, _ symbol: String, _ tip: String, _ x: CGFloat, in parent: NSView? = nil) {
             let button = NSButton(frame: NSRect(x: x, y: 3, width: 36, height: 28))
             button.bezelStyle = .accessoryBarAction
             button.isBordered = true
@@ -811,12 +810,12 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             button.target = self
             button.action = #selector(controlPressed(_:))
             button.identifier = NSUserInterfaceItemIdentifier(id)
-            controls.addSubview(button)
+            (parent ?? controls).addSubview(button)
             buttons[id] = button
         }
         make("chat", "pencil", "New chat", 8)
         make("tray", "bell", "Threads", 48)
-        make("collapse", "chevron.up", "Collapse", 88)
+        make("collapse", "chevron.up", "Collapse", 1, in: collapseChip)
         badge.wantsLayer = true
         badge.layer?.cornerRadius = 3.5
         badge.frame = NSRect(x: 48 + 22, y: 7, width: 7, height: 7)
