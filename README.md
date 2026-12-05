@@ -1,6 +1,6 @@
 # DeepSeek Harness Pets
 
-A DeepSeek Harness plugin that gives you an animated desktop pet. An animated companion follows the status of your conversations, either floating above every app or only inside the DeepSeek Harness window. It reads and imports **Codex Pets**, and can hatch new pets with real image generation.
+A DeepSeek Harness plugin that gives you an animated desktop pet. An animated companion follows the status of your conversations, either floating above every app or only inside the DeepSeek Harness window. You can import pets, hatch new ones with real image generation, and use pets made for **Codex Pets**: the format is fully compatible.
 
 The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https://github.com/Neko3000/deepseek-whalechan)).
 
@@ -14,23 +14,24 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
 | Mini | Choose "Mini" for the floating controls without a pet. |
 | Interaction | Drag to move (the position is remembered). Click to make the pet react. Right-click for a menu. v2 sheets follow the pointer with their gaze in 16 directions. Reduce Motion shows still frames. |
 | Global shortcut | ⌥Space opens Quick Chat from any app. In app-only mode it brings DeepSeek Harness forward and opens the in-app Quick Chat. It can be turned off. |
-| `/pet` | Type it in any chat. `/pet` alone wakes or tucks away the pet. Subcommands: `create <description>` hatches a new pet in a fresh Pets chat (attach images to copy a character) · `repair [pet] <what to fix>` redraws only what is wrong · `upgrade [pet]` adds the 16 look directions to a 9-row pet and keeps its rows · `use <pet>` · `rename [pet] <new name>` · `size <50-200>` · `mode app\|all` · `list` · `show` · `hide` · `help`. A pet can be named by its name, its id, or as `/pet list` shows it, e.g. `祀 (Codex)`; without a name, `repair`, `upgrade` and `rename` act on the current pet. Replies follow the app language. |
-| Settings → Pets | Choose a pet, display mode, size and shortcut, and rename or delete imported and created pets. **Import** takes a codex-pets.net link or pet id (collections too), a GitHub repository / folder / file link, a direct .zip/.png/.webp link, a local path, or a chosen file. **Create** opens a clean chat in the **Pets** workspace for hatching a new pet. |
+| `/pet` | Type it in any chat. `/pet` alone wakes or tucks away the pet. Subcommands: `create <description>` hatches a new pet in a fresh Pets chat (attach images to copy a character) · `repair [pet] <what to fix>` redraws only what is wrong · `upgrade [pet]` adds the 16 look directions to a 9-row pet and keeps its rows · `use <pet>` · `rename [pet] <new name>` · `size <50-200>` · `mode app\|all` · `list` · `show` · `hide` · `help`. A pet can be named by its name, its id, or as `/pet list` shows it, e.g. `祀 (Linked)`; without a name, `repair`, `upgrade` and `rename` act on the current pet. Replies follow the app language. |
+| Settings → Pets | Choose a pet, display mode, size and shortcut, and rename or delete imported and created pets. **Import** takes a pet gallery link or pet id (collections too), a GitHub repository / folder / file link, a direct .zip/.png/.webp link, a local path, or a chosen file. **Create** opens a clean chat in the **Pets** workspace for hatching a new pet. |
 | Create pet | Describe a pet, name a brand or attach reference images (Settings → Pets → **Create**, or `/pet create`). A Standard-mode chat in the **Pets** workspace runs the bundled `hatch-pet` skill:<br>• from busy key art it first redraws a clean full-body reference, and keeps an identity lock that every prompt repeats;<br>• generates a canonical base, nine animation strips, cardinal look anchors and two look-direction strips with **dsh-image-gen**, checking each strip with `pet-pack --check` as it lands;<br>• `bin/pet-pack` keys out the background and shadows, finds every pose (grids, touching poses and long hair included), registers scale and baseline, mirrors the left run, and assembles a v2 sprite sheet;<br>• pet-pack enforces the checks: unchecked strips, missing look anchors or an unreviewed set of directions stop it from installing;<br>• QA: contact sheet, a labelled 16-direction clock, a written direction review, and GIF previews (each state, idle → jump → idle, look loop) shown to you before the pet is installed.<br>Repair and upgrade use the same skill: only the strips that need it are redrawn, and an upgrade keeps a 9-row pet's rows exactly (`pet-pack --from-sheet`). |
 
-## Codex Pets compatibility
+## Compatibility
 
-- `$CODEX_HOME/pets/<id>/` (default `~/.codex/pets`) is **detected automatically**.
-- Imports (Settings → Pets → Import):
-  - codex-pets.net pets and collections, through the same API as `npx codex-pets add`;
+**Compatible with Codex Pets.** Pets, kits and folders made for Codex Pets work here unchanged, and every pet made here works there.
+
+- **Linked pets:** an existing Codex Pets folder (`~/.codex/pets`, or `$CODEX_HOME/pets`) is read in place and listed as **Linked**.
+- **Import** (Settings → Pets → Import):
+  - the pet gallery at codex-pets.net: single pets and collections;
   - GitHub repositories, folders or files: every folder holding `pet.json` + a sprite sheet (up to 40);
-  - a `.codex-pet.zip` kit, a pet folder, or a bare PNG/WebP sheet, from a link or the local disk.
+  - a pet kit (`.zip`), a pet folder, or a bare PNG/WebP sheet, from a link or the local disk.
   - Pets whose id is already in the library are skipped.
-- Sheets use 8 columns. Supported sizes:
-  - 192×208 cells: v1 1536×1872 (9 rows) or v2 1536×2288 (11 rows, including 16 look directions);
-  - HD sheets with the same cell aspect ratio, such as 384×416 cells. The built-in pet ships in HD for crisp Retina rendering.
-- Row order: idle, running-right, running-left, waving, jumping, failed, waiting, running, review, look 0–157.5°, look 180–337.5°.
-- Created and imported pets use the same folder layout as Codex Pets (see **Files**), so a pet folder can be copied into `~/.codex/pets/` as is. Use `pet-pack --cell 192` for a 1536-wide sheet.
+- **Sheets:** 8 columns.
+  - Supported sizes: 192×208 cells, either v1 1536×1872 (9 rows) or v2 1536×2288 (11 rows, including 16 look directions); also HD sheets with the same cell ratio, such as 384×416 cells. The built-in pet ships in HD for crisp Retina rendering.
+  - Row order: idle, running-right, running-left, waving, jumping, failed, waiting, running, review, look 0–157.5°, look 180–337.5°.
+- **Exporting:** every created and imported pet is a standard pet folder (see **Files**), so it can be copied into a Codex Pets folder as is. Use `pet-pack --cell 192` for a 1536-wide sheet.
 
 ## Files
 
@@ -67,7 +68,7 @@ lib/index.js        Host (Cordis) plugin:
                     - writes mini-state.json, reads mini-actions.jsonl
                     - starts and stops bin/pet-mini
                     - one-time dsh-image-gen setup; installs the hatch-pet skill
-lib/library.js      Pet library: built-in / created / imported / Codex Pets folders, sheet validation, zip kits
+lib/library.js      Pet library: built-in / created / imported / linked pets, sheet validation, zip kits
 src/client/*        Browser side (built to lib/client.js):
                     - Settings → Pets page and nav icon
                     - in-app pet with a canvas HD renderer

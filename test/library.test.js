@@ -13,11 +13,11 @@ const whale = join(root, 'assets/pets/whale-chan')
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-pets-'))
-  const codex = join(dir, 'codex-pets')
-  mkdirSync(join(codex, 'blob'), { recursive: true })
-  cpSync(join(whale, 'spritesheet.png'), join(codex, 'blob', 'spritesheet.png'))
-  writeFileSync(join(codex, 'blob', 'pet.json'), JSON.stringify({ id: 'blob', displayName: 'Blob', description: 'd', spritesheetPath: 'spritesheet.png' }))
-  return { dir, lib: new PetLibrary({ dataDir: join(dir, 'data'), builtinDir: join(root, 'assets/pets'), codexDir: codex }) }
+  const linked = join(dir, 'linked-pets')
+  mkdirSync(join(linked, 'blob'), { recursive: true })
+  cpSync(join(whale, 'spritesheet.png'), join(linked, 'blob', 'spritesheet.png'))
+  writeFileSync(join(linked, 'blob', 'pet.json'), JSON.stringify({ id: 'blob', displayName: 'Blob', description: 'd', spritesheetPath: 'spritesheet.png' }))
+  return { dir, lib: new PetLibrary({ dataDir: join(dir, 'data'), builtinDir: join(root, 'assets/pets'), linkedDir: linked }) }
 }
 
 test('inspects the HD v2 default sheet geometry', () => {
@@ -25,16 +25,16 @@ test('inspects the HD v2 default sheet geometry', () => {
   assert.deepEqual([info.width, info.height, info.rows, info.cellWidth, info.cellHeight, info.spriteVersionNumber], [3072, 4576, 11, 384, 416, 2])
 })
 
-test('lists builtin and codex pets', () => {
+test('lists builtin and linked pets', () => {
   const { lib } = fixture()
   const keys = lib.list().map(p => p.key)
   assert.ok(keys.includes('builtin:whale-chan'))
-  assert.ok(keys.includes('codex:blob'))
+  assert.ok(keys.includes('linked:blob'))
 })
 
-test('imports a codex folder, renames and removes', () => {
+test('imports a pet folder, renames and removes', () => {
   const { lib, dir } = fixture()
-  const pet = lib.importFolder(join(dir, 'codex-pets', 'blob'))
+  const pet = lib.importFolder(join(dir, 'linked-pets', 'blob'))
   assert.equal(pet.key, 'imported:blob')
   assert.equal(pet.displayName, 'Blob')
   assert.equal(lib.rename('imported:blob', 'Bloop').displayName, 'Bloop')
@@ -43,10 +43,10 @@ test('imports a codex folder, renames and removes', () => {
   assert.equal(lib.remove('builtin:whale-chan'), false)
 })
 
-test('imports a .codex-pet.zip kit (deflated)', () => {
+test('imports a pet kit zip, including the .codex-pet.zip naming (deflated)', () => {
   const { lib, dir } = fixture()
   const zip = join(dir, 'kit.codex-pet.zip')
-  execFileSync('zip', ['-q', '-j', zip, join(dir, 'codex-pets/blob/pet.json'), join(dir, 'codex-pets/blob/spritesheet.png')])
+  execFileSync('zip', ['-q', '-j', zip, join(dir, 'linked-pets/blob/pet.json'), join(dir, 'linked-pets/blob/spritesheet.png')])
   const data = readFileSync(zip)
   assert.equal(readZip(data).length, 2)
   const pet = lib.importUpload({ fileName: 'kit.codex-pet.zip', data })
@@ -63,17 +63,17 @@ test('imports a bare sprite sheet and rejects wrong sizes', () => {
   assert.throws(() => lib.importUpload({ fileName: 'x.png', data: bad }), /rows/)
 })
 
-test('accepts the real Codex pet installed on this machine when present', () => {
+test('accepts the linked pets installed on this machine when present', () => {
   const lib = new PetLibrary({ dataDir: mkdtempSync(join(tmpdir(), 'dsh-pets-')), builtinDir: join(root, 'assets/pets') })
-  const codex = lib.list().filter(p => p.source === 'codex')
-  for (const pet of codex) assert.ok(pet.rows === 9 || pet.rows === 11)
+  const linkedPets = lib.list().filter(p => p.source === 'linked')
+  for (const pet of linkedPets) assert.ok(pet.rows === 9 || pet.rows === 11)
 })
 
 test('importSource handles local paths and skips pets already in the library', async () => {
   const { lib, dir } = fixture()
-  const first = await lib.importSource(join(dir, 'codex-pets'))
+  const first = await lib.importSource(join(dir, 'linked-pets'))
   assert.deepEqual(first.pets.map(p => p.key), ['imported:blob'])
-  const again = await lib.importSource(join(dir, 'codex-pets', 'blob'))
+  const again = await lib.importSource(join(dir, 'linked-pets', 'blob'))
   assert.equal(again.pets.length, 0)
   assert.deepEqual(again.skipped, ['blob'])
   await assert.rejects(lib.importSource('not a link'), /link|path/i)

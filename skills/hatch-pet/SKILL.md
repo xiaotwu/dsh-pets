@@ -16,7 +16,7 @@ Requests come from the user typing here, from **Settings → Pets → Create**, 
 
 Pick the mode from the request:
 - **Create** (default): the whole workflow below.
-- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (section 3 or 4), then repeat sections 5 and 6. A pet without working files (built-in, imported or Codex) is repaired by treating its current sheet as the reference image of a Create run with the same id.
+- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (section 3 or 4), then repeat sections 5 and 6. A pet without working files (built-in, imported or linked) is repaired by treating its current sheet as the reference image of a Create run with the same id.
 - **Upgrade** a 9-row pet to sixteen look directions: keep its rows exactly. Start `.work/<id>/`, use the existing sheet as the identity reference, do section 4 only (`look-cardinals`, `look-a`, `look-b`), then hatch with `--from-sheet "<existing sheet>"` added to the section 5 command, so rows 0–8 are copied unchanged.
 - **Check only**: run section 5 on the existing strips and report; generate nothing and install nothing new.
 
@@ -247,4 +247,4 @@ Ask whether they want changes. Apply any feedback to the affected strips only (b
 
 1. `{{CREATED_DIR}}/dsh-image-gen/` holds no file from this run; everything is in `raw/`.
 2. Tell the user, in their language, that `<Name>` is installed. It appears in **Settings → Pets** with the label **Created**; selecting it there, or typing `/pet use <Name>`, makes it the active pet.
-3. Mention that `{{CREATED_DIR}}/<id>/` is a complete Codex Pets folder. It can be copied into `~/.codex/pets/`. For the 1536-pixel-wide sheet, run pet-pack again with `--cell 192` and another `--out` folder.
+3. Mention that `{{CREATED_DIR}}/<id>/` is a complete pet folder in the standard pet format, so it also works in Codex Pets. For the 1536-pixel-wide sheet, run pet-pack again with `--cell 192` and another `--out` folder.

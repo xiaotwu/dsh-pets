@@ -3,7 +3,7 @@
 export interface PetRecord {
   key: string
   id: string
-  source: 'builtin' | 'created' | 'imported' | 'codex'
+  source: 'builtin' | 'created' | 'imported' | 'linked'
   displayName: string
   description: string
   mediaType: string
@@ -30,7 +30,7 @@ export interface PetState {
   ok: boolean
   settings: PetSettings
   pets: PetRecord[]
-  codexDir: string
+  linkedDir: string
   dataDir: string
   miniSupported: boolean
   miniRunning: boolean

@@ -1,4 +1,4 @@
-// pet-pack: turn generated pose strips into a pet sprite sheet (v2 layout, also readable by Codex Pets).
+// pet-pack: turn generated pose strips into a pet sprite sheet (v2 layout).
 //
 //   pet-pack --strips <dir> --id <id> --name <name> [--description <text>] [--out <pets root>]
 //            [--chroma auto|#RRGGBB] [--cell 192|384] [--qa <dir>]
