@@ -3,12 +3,13 @@
 //   pet-pack --strips <dir> --id <id> --name <name> [--description <text>] [--out <pets root>]
 //            [--chroma auto|#RRGGBB] [--cell 192|384] [--qa <dir>]
 //
-// <dir> holds one image per state, each a single horizontal row of separated full-body poses
-// on a flat chroma-key background (or real transparency):
+// <dir> holds one image per state: separated full-body poses on a flat chroma-key background (or real
+// transparency), ideally one row with the exact count; grids, a few extra or missing poses and touching
+// poses are tolerated (see findPoses / fitCount):
 //   idle.png(6) running-right.png(8) [running-left.png(8), else mirrored] waving.png(4)
 //   jumping.png(5) failed.png(8) waiting.png(6) running.png(6) review.png(6)
 //   [look-a.png(8): 000..157.5°, look-b.png(8): 180..337.5° → v2 sheet]
-// Any .png/.webp/.jpg extension works. Poses are found as connected column groups, keyed,
+// Any .png/.webp/.jpg extension works. Poses are found as connected regions, keyed,
 // decontaminated, scaled with one per-strip transform, registered on a shared baseline and
 // lower-body center, and assembled in Codex row order. Writes <out>/<id>/{spritesheet.png,pet.json}
 // and, with --qa, contact.png (checkerboard, labelled) + report.json. Prints a JSON report.
@@ -143,78 +144,185 @@ func despill(_ b: inout Bitmap, _ key: (r: Double, g: Double, b: Double)) {
     }
 }
 
-/// Inside one pose's column range, keep the main body plus nearby attached details (sweat drops, marks);
-/// erase fragments that belong to a neighbouring pose (a tail or hand crossing the boundary).
-func cleanFragments(_ b: inout Bitmap, x0: Int, x1: Int) {
-    let w = x1 - x0 + 1, h = b.h
-    var label = [Int32](repeating: 0, count: w * h)
-    var comps: [(area: Int, minX: Int, maxX: Int, minY: Int, maxY: Int)] = []
-    var stack: [Int] = []
-    for y in 0..<h { for x in 0..<w where label[y * w + x] == 0 && b.px[b.at(x0 + x, y) + 3] > 40 {
-        let id = Int32(comps.count + 1)
-        var c = (area: 0, minX: x, maxX: x, minY: y, maxY: y)
-        label[y * w + x] = id; stack.append(y * w + x)
-        while let p = stack.popLast() {
-            let px = p % w, py = p / w
-            c.area += 1; c.minX = min(c.minX, px); c.maxX = max(c.maxX, px); c.minY = min(c.minY, py); c.maxY = max(c.maxY, py)
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
-                let nx = px + dx, ny = py + dy
-                if nx >= 0 && ny >= 0 && nx < w && ny < h && label[ny * w + nx] == 0 && b.px[b.at(x0 + nx, ny) + 3] > 40 {
-                    label[ny * w + nx] = id; stack.append(ny * w + nx)
-                }
-            }
-        }
-        comps.append(c)
-    } }
-    guard let main = comps.indices.max(by: { comps[$0].area < comps[$1].area }) else { return }
-    let m = comps[main]
-    let padX = Double(m.maxX - m.minX) * 0.12, padY = Double(m.maxY - m.minY) * 0.12
-    var keep = [Bool](repeating: false, count: comps.count + 1)
-    for (i, c) in comps.enumerated() {
-        let cx = Double(c.minX + c.maxX) / 2, cy = Double(c.minY + c.maxY) / 2
-        let inside = cx >= Double(m.minX) - padX && cx <= Double(m.maxX) + padX && cy >= Double(m.minY) - padY && cy <= Double(m.maxY) + padY
-        let touchesEdge = c.minX == 0 || c.maxX == w - 1
-        keep[i + 1] = i == main || (inside && !(touchesEdge && c.area < m.area / 4))
-    }
-    for y in 0..<h { for x in 0..<w { let l = Int(label[y * w + x]); if l > 0 && !keep[l] {
-        let i = b.at(x0 + x, y); b.px[i] = 0; b.px[i + 1] = 0; b.px[i + 2] = 0; b.px[i + 3] = 0 } } }
+struct Comp {
+    var area = 0, minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
+    var w: Int { maxX - minX + 1 }
+    var h: Int { maxY - minY + 1 }
 }
 
-struct Pose { var x0: Int, x1: Int, y0: Int, y1: Int, anchorX: Double }
+/// Label 8-connected regions of visible pixels.
+func components(_ b: Bitmap) -> (label: [Int32], comps: [Comp]) {
+    var label = [Int32](repeating: 0, count: b.w * b.h)
+    var comps: [Comp] = []
+    var stack: [Int] = []
+    for start in 0..<(b.w * b.h) where label[start] == 0 && b.px[start * 4 + 3] > 40 {
+        let id = Int32(comps.count + 1)
+        var c = Comp()
+        label[start] = id; stack.append(start)
+        while let p = stack.popLast() {
+            let x = p % b.w, y = p / b.w
+            c.area += 1; c.minX = min(c.minX, x); c.maxX = max(c.maxX, x); c.minY = min(c.minY, y); c.maxY = max(c.maxY, y)
+            for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
+                let nx = x + dx, ny = y + dy
+                guard nx >= 0, ny >= 0, nx < b.w, ny < b.h else { continue }
+                let q = ny * b.w + nx
+                if label[q] == 0 && b.px[q * 4 + 3] > 40 { label[q] = id; stack.append(q) }
+            } }
+        }
+        comps.append(c)
+    }
+    return (label, comps)
+}
 
-/// Find pose groups by column occupancy, merging the narrowest gaps until `count` remain.
-func segment(_ b: Bitmap, _ count: Int) -> [Pose]? {
-    var occ = [Int](repeating: 0, count: b.w)
-    for y in 0..<b.h { for x in 0..<b.w where b.px[b.at(x, y) + 3] > 100 { occ[x] += 1 } }
-    let minCol = max(1, b.h / 200)
-    var runs: [(Int, Int, Int)] = [] // start, end, mass
-    var x = 0
-    while x < b.w {
-        if occ[x] >= minCol {
-            let s = x; var m = 0
-            while x < b.w && occ[x] >= minCol { m += occ[x]; x += 1 }
-            runs.append((s, x - 1, m))
-        } else { x += 1 }
+/// One pose cut out of a strip: only its own pixels in a tight box, and where it stood in the strip.
+struct Pose { var bmp: Bitmap; var bottom: Int; var band: Int; var anchorX: Double }
+
+/// Find every pose in a strip, in reading order. Generators often ignore "one row, exact count", so this
+/// accepts grids (rows split by empty horizontal bands), splits poses that touch (a region about twice the
+/// usual width is cut at its thinnest columns), and keeps small details (sweat drops, papers, sparkles) with
+/// the nearest pose. Returns nil, with a reason, when the strip cannot be read.
+func findPoses(_ b: Bitmap, file: String, allowSplit: Bool) -> (poses: [Pose], split: Int) {
+    let (label, comps) = components(b)
+    guard let maxArea = comps.map({ $0.area }).max() else { return ([], 0) }
+    // Characters are the big regions; the rest are details or specks.
+    let majors = comps.indices.filter { comps[$0].area * 100 >= maxArea * 15 }
+    // Width of one character: the lower quartile, so it holds even when half the regions are touching pairs.
+    let widths = majors.map { comps[$0].w }.sorted(), heights = majors.map { comps[$0].h }.sorted()
+    let medianW = Double(widths[widths.count / 4]), medianH = Double(heights[heights.count / 2])
+
+    // Groups: each is one pose. A major region is one group, or k groups split by column ranges.
+    struct Group { var comp: Int; var x0: Int; var x1: Int }
+    var groups: [Group] = []
+    var splitCount = 0
+    for m in majors {
+        let c = comps[m]
+        let k = Int((Double(c.w) / medianW).rounded())
+        if allowSplit && k >= 2 && Double(c.w) > medianW * 1.7 && Double(c.h) < medianH * 1.35 {
+            var occ = [Int](repeating: 0, count: c.w)
+            for y in c.minY...c.maxY { for x in c.minX...c.maxX where label[y * b.w + x] == Int32(m + 1) { occ[x - c.minX] += 1 } }
+            var cuts: [Int] = []
+            let window = max(2, Int(Double(c.w) / Double(k) * 0.3))
+            for j in 1..<k {
+                let center = c.w * j / k
+                var best = center, bestOcc = Int.max
+                for x in max(1, center - window)...min(c.w - 2, center + window) where occ[x] < bestOcc { bestOcc = occ[x]; best = x }
+                cuts.append(c.minX + best)
+            }
+            var lo = c.minX
+            for cut in cuts { groups.append(Group(comp: m, x0: lo, x1: cut)); lo = cut + 1 }
+            groups.append(Group(comp: m, x0: lo, x1: c.maxX))
+            splitCount += k - 1
+        } else {
+            groups.append(Group(comp: m, x0: c.minX, x1: c.maxX))
+        }
     }
-    guard !runs.isEmpty else { return nil }
-    let maxMass = runs.map { $0.2 }.max()!
-    runs = runs.filter { $0.2 * 60 >= maxMass } // drop specks
-    while runs.count > count {
-        var best = 0, bestGap = Int.max
-        for i in 0..<(runs.count - 1) { let gap = runs[i + 1].0 - runs[i].1; if gap < bestGap { bestGap = gap; best = i } }
-        runs[best] = (runs[best].0, runs[best + 1].1, runs[best].2 + runs[best + 1].2)
-        runs.remove(at: best + 1)
+
+    // Owner of every pixel: its group, a nearby group for small details, or none.
+    var owner = [Int](repeating: -1, count: b.w * b.h)
+    var groupOfComp = [Int: [Int]]()
+    for (g, gr) in groups.enumerated() { groupOfComp[gr.comp, default: []].append(g) }
+    var detailOwner = [Int: Int]()
+    for (i, c) in comps.enumerated() where groupOfComp[i] == nil {
+        let cx = Double(c.minX + c.maxX) / 2, cy = Double(c.minY + c.maxY) / 2
+        var best = -1, bestD = Double.infinity
+        for (g, gr) in groups.enumerated() {
+            let p = comps[gr.comp]
+            let dx = max(0, Double(gr.x0) - cx, cx - Double(gr.x1)), dy = max(0, Double(p.minY) - cy, cy - Double(p.maxY))
+            let d = hypot(dx, dy)
+            if d < bestD { bestD = d; best = g }
+        }
+        if best >= 0 && bestD <= max(medianW, medianH) * 0.2 { detailOwner[i] = best }
     }
-    guard runs.count == count else { return nil }
-    return runs.map { r in
-        var y0 = b.h, y1 = -1
-        for y in 0..<b.h { for x in r.0...r.1 where b.px[b.at(x, y) + 3] > 60 { y0 = min(y0, y); y1 = max(y1, y); break } }
-        // Anchor: alpha-weighted center of the lower 45% of the pose (feet/skirt/base), robust to raised arms.
+    for p in 0..<(b.w * b.h) {
+        let l = Int(label[p]); if l == 0 { continue }
+        if let gs = groupOfComp[l - 1] {
+            let x = p % b.w
+            owner[p] = gs.first { x >= groups[$0].x0 && x <= groups[$0].x1 } ?? gs[0]
+        } else if let g = detailOwner[l - 1] { owner[p] = g }
+    }
+
+    // Bounding boxes from ownership.
+    var box = [(x0: Int, x1: Int, y0: Int, y1: Int)](repeating: (Int.max, -1, Int.max, -1), count: groups.count)
+    for p in 0..<(b.w * b.h) where owner[p] >= 0 {
+        let g = owner[p], x = p % b.w, y = p / b.w
+        box[g].x0 = min(box[g].x0, x); box[g].x1 = max(box[g].x1, x); box[g].y0 = min(box[g].y0, y); box[g].y1 = max(box[g].y1, y)
+    }
+
+    // Rows of a grid: bands of occupied rows separated by empty ones.
+    var rowOcc = [Bool](repeating: false, count: b.h)
+    for p in 0..<(b.w * b.h) where owner[p] >= 0 { rowOcc[p / b.w] = true }
+    var bands: [(Int, Int)] = []
+    var y = 0
+    let minGap = max(4, b.h / 120)
+    while y < b.h {
+        if rowOcc[y] {
+            let s = y
+            var e = y
+            while y < b.h {
+                if rowOcc[y] { e = y; y += 1; continue }
+                var gap = 0
+                while y + gap < b.h && !rowOcc[y + gap] { gap += 1 }
+                if gap >= minGap { break }
+                y += gap
+            }
+            bands.append((s, e))
+        } else { y += 1 }
+    }
+    func bandOf(_ cy: Int) -> Int {
+        bands.indices.min { abs((bands[$0].0 + bands[$0].1) / 2 - cy) < abs((bands[$1].0 + bands[$1].1) / 2 - cy) } ?? 0
+    }
+
+    var poses: [(pose: Pose, cx: Int)] = []
+    for g in groups.indices {
+        let bx = box[g]
+        guard bx.x1 >= bx.x0 else { continue }
+        let w = bx.x1 - bx.x0 + 1, h = bx.y1 - bx.y0 + 1
+        var bmp = Bitmap(w: w, h: h, px: [UInt8](repeating: 0, count: w * h * 4))
+        for yy in bx.y0...bx.y1 { for xx in bx.x0...bx.x1 where owner[yy * b.w + xx] == g {
+            let s = b.at(xx, yy), d = bmp.at(xx - bx.x0, yy - bx.y0)
+            for c in 0..<4 { bmp.px[d + c] = b.px[s + c] }
+        } }
+        // A piece cut from touching poses may carry a sliver of its neighbour: drop small loose fragments.
+        if groupOfComp[groups[g].comp]!.count > 1 { pruneFragments(&bmp) }
+        // Anchor: alpha-weighted center of the lower 45% (feet/base), robust to raised arms and tails.
         var sum = 0.0, wsum = 0.0
-        let ly = y0 + Int(Double(y1 - y0) * 0.55)
-        for y in ly...max(ly, y1) { for x in r.0...r.1 { let a = Double(b.px[b.at(x, y) + 3]); sum += a * Double(x); wsum += a } }
-        return Pose(x0: r.0, x1: r.1, y0: y0, y1: y1, anchorX: wsum > 0 ? sum / wsum : Double(r.0 + r.1) / 2)
+        for yy in Int(Double(h) * 0.55)..<h { for xx in 0..<w { let a = Double(bmp.px[bmp.at(xx, yy) + 3]); sum += a * Double(xx); wsum += a } }
+        let pose = Pose(bmp: bmp, bottom: bx.y1, band: bandOf((bx.y0 + bx.y1) / 2), anchorX: wsum > 0 ? sum / wsum : Double(w) / 2)
+        poses.append((pose, (bx.x0 + bx.x1) / 2))
     }
+    poses.sort { $0.pose.band != $1.pose.band ? $0.pose.band < $1.pose.band : $0.cx < $1.cx }
+    return (poses.map { $0.pose }, splitCount)
+}
+
+/// Keep the main body and details close to it; erase small fragments near the box edges (a neighbour's
+/// tail tip or ear cup left over from splitting touching poses).
+func pruneFragments(_ b: inout Bitmap) {
+    let (label, comps) = components(b)
+    guard let main = comps.indices.max(by: { comps[$0].area < comps[$1].area }) else { return }
+    let m = comps[main]
+    var drop = Set<Int32>()
+    for (i, c) in comps.enumerated() where i != main {
+        let atEdge = c.minX <= 1 || c.maxX >= b.w - 2
+        if atEdge && c.area * 6 < m.area { drop.insert(Int32(i + 1)) }
+    }
+    guard !drop.isEmpty else { return }
+    for p in 0..<(b.w * b.h) where drop.contains(label[p]) { for c in 0..<4 { b.px[p * 4 + c] = 0 } }
+}
+
+/// Fit the poses found to the frames a row needs: evenly pick from extras, ping-pong pad a short loop.
+func fitCount(_ poses: [Pose], _ need: Int, file: String) -> [Pose] {
+    let n = poses.count
+    if n == need { return poses }
+    if n > need {
+        warnings.append("\(file): found \(n) poses, used \(need) evenly spaced")
+        return (0..<need).map { poses[$0 * n / need] }
+    }
+    guard n >= 3 && n >= need - 2 else {
+        fail("\(file): found only \(n) separate poses, need \(need). Regenerate it as one row of \(need) full-body poses with clear gaps")
+    }
+    warnings.append("\(file): found \(n) poses, padded to \(need) by repeating frames")
+    let cycle = Array(0..<n) + Array((1..<(n - 1)).reversed())
+    return (0..<need).map { poses[cycle[$0 % cycle.count]] }
 }
 
 func cgImage(_ b: Bitmap) -> CGImage {
@@ -251,46 +359,47 @@ func place(row: Int, specIndex: Int, mirrorFrom: Spec? = nil) {
     }
     if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) { keyOut(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced }
     else if let k = detectKey(bmp) { keyOut(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = String(format: "#%02X%02X%02X", Int(k.r), Int(k.g), Int(k.b)) }
-    guard let rough = segment(bmp, source.frames) else {
-        fail("\(source.file): could not find exactly \(source.frames) separated poses; regenerate the strip with clear gaps between poses")
-    }
-    for p in rough { cleanFragments(&bmp, x0: p.x0, x1: p.x1) }
-    guard let poses = segment(bmp, source.frames) else { fail("\(source.file): poses changed after fragment cleanup") }
+    let found = findPoses(bmp, file: source.file, allowSplit: spec.state != "jumping")
+    if found.split > 0 { warnings.append("\(source.file): split \(found.split) touching pose(s)") }
+    let poses = fitCount(found.poses, source.frames, file: source.file)
     // A long straight vertical edge on a pose's outer column means the strip was sliced, not separated.
-    for (i, p) in poses.enumerated() {
-        for x in [p.x0, p.x1] {
-            var run = 0, best = 0
-            for y in p.y0...p.y1 { if bmp.px[bmp.at(x, y) + 3] > 200 { run += 1; best = max(best, run) } else { run = 0 } }
-            if Double(best) > Double(p.y1 - p.y0 + 1) * 0.18 {
-                fail("\(source.file) pose \(i): straight vertical edge (artwork was cut). Regenerate this strip with wider gaps; never slice strips.")
+    if found.split == 0 {
+        for (i, p) in poses.enumerated() {
+            for x in [0, p.bmp.w - 1] {
+                var run = 0, best = 0
+                for y in 0..<p.bmp.h { if p.bmp.px[p.bmp.at(x, y) + 3] > 200 { run += 1; best = max(best, run) } else { run = 0 } }
+                if Double(best) > Double(p.bmp.h) * 0.18 {
+                    fail("\(source.file) pose \(i): straight vertical edge (artwork was cut). Regenerate this strip with wider gaps; never slice strips.")
+                }
             }
         }
     }
     // One transform per strip: median pose height → target height, capped so the widest pose fits.
-    let heights = poses.map { Double($0.y1 - $0.y0 + 1) }.sorted()
+    let heights = poses.map { Double($0.bmp.h) }.sorted()
     var scale = targetHeight / heights[heights.count / 2]
-    let widest = poses.map { Double($0.x1 - $0.x0 + 1) }.max()!
+    let widest = poses.map { Double($0.bmp.w) }.max()!
     let tallest = heights.last!
-    let stripBase = Double(poses.map { $0.y1 }.max()!)
+    // Each row of a grid has its own ground line.
+    var bandBase = [Int: Double]()
+    for p in poses { bandBase[p.band] = max(bandBase[p.band] ?? 0, Double(p.bottom)) }
     scale = min(scale, Double(CW) * 0.94 / widest, ground * 0.97 / tallest)
     // Jumping keeps the body the same size as every other row; when the generated jump is higher than
     // the cell allows, only the lift is compressed (uniformly, so the arc keeps its shape).
     var liftFactor = 1.0
     if spec.state == "jumping" {
         for p in poses {
-            let lift = (stripBase - Double(p.y1)) * scale
-            let room = ground - Double(p.y1 - p.y0 + 1) * scale - Double(CH) * 0.02
+            let lift = (bandBase[p.band]! - Double(p.bottom)) * scale
+            let room = ground - Double(p.bmp.h) * scale - Double(CH) * 0.02
             if lift > room && lift > 0 { liftFactor = min(liftFactor, max(0, room) / lift) }
         }
     }
-    let img = cgImage(bmp)
     for (i, p) in poses.enumerated() {
-        guard let crop = img.cropping(to: CGRect(x: p.x0, y: p.y0, width: p.x1 - p.x0 + 1, height: p.y1 - p.y0 + 1)) else { continue }
-        let w = Double(p.x1 - p.x0 + 1) * scale, h = Double(p.y1 - p.y0 + 1) * scale
+        let crop = cgImage(p.bmp)
+        let w = Double(p.bmp.w) * scale, h = Double(p.bmp.h) * scale
         // Jumping keeps its airborne lift; every other row sits on the shared baseline.
-        let lift = spec.state == "jumping" ? (stripBase - Double(p.y1)) * scale * liftFactor : 0
+        let lift = spec.state == "jumping" ? (bandBase[p.band]! - Double(p.bottom)) * scale * liftFactor : 0
         let bottom = ground - lift
-        var left = Double(i * CW) + Double(CW) / 2 - (p.anchorX - Double(p.x0)) * scale
+        var left = Double(i * CW) + Double(CW) / 2 - p.anchorX * scale
         left = min(max(left, Double(i * CW) + 2), Double((i + 1) * CW) - w - 2)
         let top = Double(row * CH) + bottom - h
         // CGContext origin is bottom-left.

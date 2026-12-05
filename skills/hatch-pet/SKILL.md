@@ -15,7 +15,7 @@ Create an original, consistent, readable animated pet and install it into the De
   - Never fake a missing row.
   - If `generate_image` / `edit_image` are not available, stop. Tell the user to enable the **dsh-image-gen** plugin and log in to an image provider on its plugin page, then retry.
 - Provider: omit `provider` so the saved default is used. If that fails because the default provider is not configured, retry once with the subscription provider the user logged in to on the dsh-image-gen page (`chatgpt-sub`, `google-sub` or `grok-sub`), and keep it for every later call in this run. Do not inspect credential files. If no provider works, stop and ask the user to log in.
-- Never cut, slice, splice or re-space a generated strip, and never write image-processing scripts. If poses touch or overlap, regenerate that strip and ask for wider gaps or fewer, smaller poses. `pet-pack` rejects strips whose poses have been cut.
+- Never cut, slice, splice or re-space a generated strip, and never write image-processing scripts or inspect pixels yourself. `pet-pack` reads strips as they come: two rows instead of one, a few extra or missing poses, and poses that touch are all handled (its `warnings` say what it did). Run `pet-pack` as soon as every strip exists, and regenerate a strip only when `pet-pack` reports `ok:false` for it. `pet-pack` rejects strips whose poses have been cut.
 - Never ask for a whole sprite sheet in one image. Generate one **strip** per state, then let `pet-pack` assemble the exact geometry.
 - Keep the character original or follow the identity the user supplied. No logos, text, UI, speech bubbles, scenery or watermarks.
 - Work inside `{{PETS_DIR}}`; writing there needs no extra permission. Use `.pet-build/<id>/` for working files. `<id>` is lowercase-kebab-case and must not clash with an existing folder.
@@ -97,11 +97,11 @@ Generate two more strips the same way, with `aspect_ratio: "21:9"` and 8 poses e
 - writes `{{PETS_DIR}}/<id>/spritesheet.png` + `pet.json`;
 - writes a labelled `qa/contact.png`.
 
-If it reports `ok:false`, fix the named strip and run it again. Open `qa/contact.png` and check:
+If it reports `ok:false`, regenerate only the named strip and run it again. Warnings such as "found 12 poses, used 8 evenly spaced" or "split 2 touching pose(s)" are fine; check the result in the contact sheet. Open `qa/contact.png` and check:
 - the same character in every cell;
 - no magenta or green fringe;
 - no clipped heads or feet;
 - the correct facing in rows 1–2;
 - the jump visibly leaves the ground.
 
-Finally, tell the user the pet is ready: in **Settings → Pets**, click **Refresh** and select it. The folder `{{PETS_DIR}}/<id>/` is also a valid Codex pet: copy it to `~/.codex/pets/`, or use a 1536-wide sheet if Codex's uploader needs one (re-run with `--cell 192`).
+Finally, tell the user the pet is ready: it appears in **Settings → Pets**; select it there. The folder `{{PETS_DIR}}/<id>/` is also a valid Codex pet: copy it to `~/.codex/pets/`, or use a 1536-wide sheet if Codex's uploader needs one (re-run with `--cell 192`).

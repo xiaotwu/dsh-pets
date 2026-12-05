@@ -102,6 +102,26 @@ async function newChat(ctx: Ctx, text: string, open = false, cwd?: string): Prom
   })
 }
 
+/**
+ * A clean chat for hatching a pet, inside a "Pets" workspace rooted at the pet library. A chat outside any
+ * workspace starts with its composer locked ("Choose a workspace to start"), so the library is registered
+ * as a workspace once and each Create reuses or makes a blank chat there.
+ */
+async function petChat(ctx: Ctx, petsDir: string): Promise<string> {
+  const workspaces = ctx.get('workspaces')
+  const ui = ctx.get('uiWorkspace')
+  if (workspaces?.create && ui?.connectWorkspace) {
+    const items: Array<{ workspaceId: string; path: string }> = workspaces.list?.getSnapshot?.().items ?? []
+    let workspace = items.find(item => item.path === petsDir)
+    if (!workspace) {
+      workspace = await workspaces.create({ path: petsDir })
+      await workspaces.rename?.(workspace!.workspaceId, 'Pets').catch(() => undefined)
+    }
+    return await ui.connectWorkspace(workspace!.workspaceId)
+  }
+  return await ctx.sessions.create({ cwd: petsDir })
+}
+
 /** Long-poll Host events produced by the native Mini. */
 function listen(ctx: Ctx): Disposer {
   const controller = new AbortController()
@@ -149,8 +169,7 @@ export function apply(ctx: Ctx): void {
   // The chat works inside the pet library itself, so Workspace Write permits installing the result.
   actions.createPet = async () => {
     const { petsDir } = await api.create()
-    const id: string = await ctx.sessions.create({ cwd: petsDir })
-    openThread(ctx, id)
+    openThread(ctx, await petChat(ctx, petsDir))
   }
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({

@@ -173,7 +173,7 @@ export function PetsSection({ close }: { close?: () => void }) {
           <button type="button" className="dsh-pets-card-main" aria-pressed={settings.petKey === 'mini'}
             onClick={() => { void update({ petKey: 'mini' }) }} title={t.miniHint}>
             <div className="dsh-pets-card-stage dsh-pets-mini-glyph" aria-hidden="true">
-              <svg viewBox="0 0 64 28" width="64" height="28"><rect x="1" y="1" width="62" height="26" rx="9" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M14 18h4l6-6a1.4 1.4 0 0 0-2-2l-6 6v2ZM36 17v-3a4 4 0 0 1 8 0v3l1 1.5h-10L36 17Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+              <svg viewBox="0 0 64 28" width="64" height="28"><rect x="1" y="1" width="62" height="26" rx="13" fill="none" stroke="currentColor" strokeWidth="1.5" /><g fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round"><path transform="translate(14.5 7.4) scale(0.55)" d="M21 3 3 10.4l7.2 3.1M21 3l-7.4 18-3.4-7.5M21 3 10.2 13.5" /><path transform="translate(35.5 7.4) scale(0.55)" d="M5 7h14M5 12h14M5 17h14" /></g></svg>
             </div>
             <div className="dsh-pets-card-name">{t.mini}</div>
             <div className="dsh-pets-card-meta">{t.miniMeta}</div>
