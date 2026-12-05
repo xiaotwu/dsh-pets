@@ -49,6 +49,11 @@ export const STYLES = `
 .dsh-pets-stack.above { bottom: calc(100% + 4px); flex-direction: column-reverse; }
 .dsh-pets-stack > * { pointer-events: auto; }
 .dsh-pets-fit { display: flex; justify-content: center; pointer-events: auto; }
+/* Invisible bridge over the gap between the pet and its controls, so crossing it keeps the hover. */
+.dsh-pets-controls.show { position: relative; }
+.dsh-pets-controls.show::after { content: ''; position: absolute; left: -12px; right: -12px; height: 14px; }
+.dsh-pets-stack.below .dsh-pets-controls.show::after { bottom: 100%; }
+.dsh-pets-stack.above .dsh-pets-controls.show::after { top: 100%; }
 .dsh-pets-float-top { position: absolute; left: 50%; bottom: calc(100% + 6px); display: flex; flex-direction: column; align-items: center; }
 .dsh-pets-app > * { pointer-events: auto; }
 .dsh-pets-app > .dsh-pets-stack { pointer-events: none; }

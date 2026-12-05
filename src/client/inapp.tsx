@@ -56,6 +56,35 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const live = useStore(s => s.live)
   const [pos, setPos] = useState<Pos>(loadPos)
   const [hover, setHover] = useState(false)
+  // Hover is judged by geometry, not by enter/leave pairs alone: a fast jump can deliver mouseleave
+  // without a matching mouseenter, and an inactive window gets spurious "left the window" leaves
+  // while the pointer is still over the pet. The hover area is the box around the pet and every
+  // floating layer (gaps included); leaving it hides the controls after a short grace period.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const hoverOff = useRef<ReturnType<typeof setTimeout>>()
+  const within = (x: number, y: number): boolean => {
+    const root = rootRef.current
+    if (!root) return false
+    let { left, top, right, bottom } = root.getBoundingClientRect()
+    for (const el of root.querySelectorAll('.dsh-pets-fit > *, .dsh-pets-float-top > *')) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      left = Math.min(left, r.left); top = Math.min(top, r.top); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom)
+    }
+    const m = 10
+    return x >= left - m && x <= right + m && y >= top - m && y <= bottom + m
+  }
+  const enter = () => { if (hoverOff.current) { clearTimeout(hoverOff.current); hoverOff.current = undefined } setHover(true) }
+  const scheduleLeave = () => { if (!hoverOff.current) hoverOff.current = setTimeout(() => { hoverOff.current = undefined; setHover(false) }, 500) }
+  const leave = (e: React.MouseEvent) => { if (!within(e.clientX, e.clientY)) scheduleLeave() }
+  // While hovered, follow the pointer anywhere in the window to tell when it really leaves.
+  useEffect(() => {
+    if (!hover) return
+    const onMove = (e: PointerEvent) => { if (within(e.clientX, e.clientY)) enter(); else scheduleLeave() }
+    globalThis.addEventListener('pointermove', onMove)
+    return () => { globalThis.removeEventListener('pointermove', onMove) }
+  }, [hover])
+  useEffect(() => () => { clearTimeout(hoverOff.current) }, [])
   const [chat, setChat] = useState(false)
   const [tray, setTray] = useState(false)
   const [text, setText] = useState('')
@@ -166,8 +195,8 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   )
 
   return (
-    <div className="dsh-pets-app" style={{ right: at.right, bottom: at.bottom, width: petW, height: petH }}
-      onMouseEnter={() => { setHover(true) }} onMouseLeave={() => { setHover(false) }}>
+    <div ref={rootRef} className="dsh-pets-app" style={{ right: at.right, bottom: at.bottom, width: petW, height: petH }}
+      onMouseEnter={enter} onMouseOver={enter} onMouseMove={enter} onMouseLeave={leave}>
       {status !== 'idle' && below && threads[0] && (
         <Centered className="dsh-pets-float-top">{capsule}</Centered>
       )}
