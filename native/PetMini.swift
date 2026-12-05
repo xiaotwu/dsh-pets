@@ -699,7 +699,8 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         let threadCount = min(state.threads.count, 6)
         // Extra room around the capsule so its glow is never clipped by the window edge.
         let pillH: CGFloat = showPill ? 68 : 0
-        var panelsH: CGFloat = controlsVisible ? 40 : 0
+        // The toolbar's row is always reserved, so showing it on hover never moves the capsule or the pet.
+        var panelsH: CGFloat = 40
         if chatOpen { panelsH += 44 }
         if trayOpen { panelsH += CGFloat(max(1, threadCount)) * 30 + 40 }
         // Open the panels below the pet when there is room for the largest of them, otherwise above it.
@@ -724,18 +725,18 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             return r
         }
         let barWidth: CGFloat = 92
-        func panels() {
-            let order: [String] = below ? ["controls", "chat", "tray"] : ["tray", "chat", "controls"]
+        // The toolbar always sits right next to the pet; panels open beyond it, past the capsule.
+        func panels(_ order: [String]) {
             for item in order {
                 switch item {
                 case "controls":
                     controls.isHidden = !controlsVisible
                     if !controlsVisible { collapseChip.isHidden = true }
-                    if controlsVisible {
+                    do {
                         // The bar is centred on the pet; ⌃ sits beside it on the right, or on the left near the edge.
                         let x = min(max(center - barWidth / 2, 4), width - barWidth - 4)
                         controls.frame = NSRect(x: x, y: y, width: barWidth, height: 34)
-                        collapseChip.isHidden = !expanded
+                        collapseChip.isHidden = !expanded || !controlsVisible
                         let chipX = x + barWidth + 4 + 38 <= width - 4 ? x + barWidth + 4 : x - 4 - 38
                         collapseChip.frame = NSRect(x: chipX, y: y, width: 38, height: 34)
                         y += 40
@@ -758,7 +759,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
                 }
             }
         }
-        if !below { panels() }
+        if !below { panels(["tray", "chat"]) }
         detailCard.isHidden = !showDetail
         if showDetail {
             let w = width - 16
@@ -785,10 +786,11 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             capsule.needsLayout = true
             y += pillH
         }
+        if !below { panels(["controls"]) }
         sprite.isHidden = state.pet == nil
         sprite.frame = NSRect(x: petX, y: y, width: petW, height: petH)
         y += petH
-        if below { y += 4; panels() }
+        if below { y += 4; panels(["controls", "chat", "tray"]) }
 
         badge.isHidden = state.status == "idle"
         badge.layer?.backgroundColor = statusColor(state.status).cgColor

@@ -210,7 +210,6 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
         </div>
       )}
       <Centered className={`dsh-pets-stack ${below ? 'below' : 'above'}`}>
-      {status !== 'idle' && !below && threads[0] && capsule}
       <Fit><div className={`dsh-pets-controls${showControls ? ' show' : ''}${extendLeft ? ' left' : ''}`} role="toolbar" aria-label={t.title}>
         <button type="button" title={t.newChat} aria-pressed={chat}
           onClick={() => { setChat(v => !v); setTray(false); globalThis.setTimeout(() => inputRef.current?.focus(), 30) }}>
@@ -226,6 +225,8 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           </button>
         )}
       </div></Fit>
+      {/* Above the pet the stack runs bottom-up: toolbar right above the pet, then the capsule, then the panels. */}
+      {status !== 'idle' && !below && threads[0] && capsule}
       {chat && (
         <Fit><form className="dsh-pets-card-glass dsh-pets-chat" onSubmit={(e) => { e.preventDefault(); void send() }}>
           <input ref={inputRef} value={text} placeholder={t.placeholder} disabled={sending}

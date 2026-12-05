@@ -65,7 +65,7 @@ export const STYLES = `
 .dsh-pets-float-top { position: absolute; left: 50%; bottom: calc(100% + 6px); display: flex; flex-direction: column; align-items: center; }
 .dsh-pets-app > * { pointer-events: auto; }
 .dsh-pets-app > .dsh-pets-stack { pointer-events: none; }
-.dsh-pets-controls:not(.show) { display: none; }
+/* Hidden controls keep their space (visibility only), so showing them on hover never moves the capsule. */
 .dsh-pets-app-pet { cursor: grab; touch-action: none; user-select: none; filter: drop-shadow(0 6px 10px rgba(20,30,80,.18)); }
 .dsh-pets-app-pet:active { cursor: grabbing; }
 .dsh-pets-bubble { display: inline-flex; align-items: center; gap: 7px; max-width: 260px; padding: 5px 12px; border-radius: 999px;
