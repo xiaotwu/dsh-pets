@@ -15,6 +15,9 @@
 // assembled in the standard order.
 //
 // --check <state> reads one strip and writes <qa>/rows/<state>.png without installing anything.
+// Gates (off with --skip-gates, for maintainers only): a full run needs --qa, a fresh rows/<state>.png for
+// every strip, strips/look-cardinals when look rows exist, and qa/direction-review.md naming all sixteen
+// directions without a fail before it installs; until then it writes the QA files and reports installed:false.
 // A full run writes <out>/<id>/{spritesheet.png,pet.json} and fails on empty or dirty cells or a jump that
 // never leaves the ground. With --qa it also writes contact.png, directions.png (labelled 16-direction
 // clock), previews/*.gif (each state, all states, idle-jump-idle, look loop) and report.json.
@@ -209,7 +212,7 @@ struct Pose { var bmp: Bitmap; var bottom: Int; var band: Int; var anchorX: Doub
 /// accepts grids (rows split by empty horizontal bands), splits poses that touch (a region about twice the
 /// usual width is cut at its thinnest columns), and keeps small details (sweat drops, papers, sparkles) with
 /// the nearest pose. Returns nil, with a reason, when the strip cannot be read.
-func findPoses(_ b: Bitmap, file: String, allowSplit: Bool) -> (poses: [Pose], split: Int) {
+func findPoses(_ b: Bitmap, file: String, allowSplit: Bool, need: Int) -> (poses: [Pose], split: Int) {
     let (label, comps) = components(b)
     guard let maxArea = comps.map({ $0.area }).max() else { return ([], 0) }
     // Characters are the big regions; the rest are details or specks.
@@ -222,27 +225,43 @@ func findPoses(_ b: Bitmap, file: String, allowSplit: Bool) -> (poses: [Pose], s
     struct Group { var comp: Int; var x0: Int; var x1: Int }
     var groups: [Group] = []
     var splitCount = 0
+    /// Cut one region's column range [x0, x1] into k pieces at the thinnest columns near even spacing.
+    func split(_ m: Int, _ x0: Int, _ x1: Int, _ k: Int) -> [Group] {
+        let c = comps[m], w = x1 - x0 + 1
+        var occ = [Int](repeating: 0, count: w)
+        for y in c.minY...c.maxY { for x in x0...x1 where label[y * b.w + x] == Int32(m + 1) { occ[x - x0] += 1 } }
+        let window = max(2, Int(Double(w) / Double(k) * 0.3))
+        var pieces: [Group] = []
+        var lo = x0
+        for j in 1..<k {
+            let center = w * j / k
+            var best = center, bestOcc = Int.max
+            for x in max(1, center - window)...min(w - 2, center + window) where occ[x] < bestOcc { bestOcc = occ[x]; best = x }
+            pieces.append(Group(comp: m, x0: lo, x1: x0 + best)); lo = x0 + best + 1
+        }
+        pieces.append(Group(comp: m, x0: lo, x1: x1))
+        return pieces
+    }
     for m in majors {
         let c = comps[m]
         let k = Int((Double(c.w) / medianW).rounded())
         if allowSplit && k >= 2 && Double(c.w) > medianW * 1.7 && Double(c.h) < medianH * 1.35 {
-            var occ = [Int](repeating: 0, count: c.w)
-            for y in c.minY...c.maxY { for x in c.minX...c.maxX where label[y * b.w + x] == Int32(m + 1) { occ[x - c.minX] += 1 } }
-            var cuts: [Int] = []
-            let window = max(2, Int(Double(c.w) / Double(k) * 0.3))
-            for j in 1..<k {
-                let center = c.w * j / k
-                var best = center, bestOcc = Int.max
-                for x in max(1, center - window)...min(c.w - 2, center + window) where occ[x] < bestOcc { bestOcc = occ[x]; best = x }
-                cuts.append(c.minX + best)
-            }
-            var lo = c.minX
-            for cut in cuts { groups.append(Group(comp: m, x0: lo, x1: cut)); lo = cut + 1 }
-            groups.append(Group(comp: m, x0: lo, x1: c.maxX))
+            groups += split(m, c.minX, c.maxX, k)
             splitCount += k - 1
         } else {
             groups.append(Group(comp: m, x0: c.minX, x1: c.maxX))
         }
+    }
+    // Still short of the poses the row needs (long hair, tails or capes can join every pose into one
+    // region): keep splitting the widest group by the average width one pose should have.
+    while allowSplit && groups.count < need {
+        let unit = Double(groups.reduce(0) { $0 + $1.x1 - $1.x0 + 1 }) / Double(need)
+        guard let g = groups.indices.max(by: { groups[$0].x1 - groups[$0].x0 < groups[$1].x1 - groups[$1].x0 }) else { break }
+        let gw = Double(groups[g].x1 - groups[g].x0 + 1)
+        guard gw > unit * 1.4 else { break }
+        let k = min(need - groups.count + 1, max(2, Int((gw / unit).rounded())))
+        groups.replaceSubrange(g...g, with: split(groups[g].comp, groups[g].x0, groups[g].x1, k))
+        splitCount += k - 1
     }
 
     // Owner of every pixel: its group, a nearby group for small details, or none.
@@ -410,9 +429,20 @@ func prepare(_ spec: Spec, mirrorFrom: Spec? = nil) -> Prepared? {
         if spec.state == "idle" { fail("missing strip idle.png in \(stripsDir)") }
         return nil
     }
-    if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced }
+    if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) {
+        // The image model sometimes ignores the key and paints white or grey: say so plainly instead of
+        // failing later with a confusing pose count.
+        if let seen = detectKey(bmp) {
+            let d = sqrt(pow(seen.r - k.r, 2) + pow(seen.g - k.g, 2) + pow(seen.b - k.b, 2))
+            if d > 90 {
+                let hex = String(format: "#%02X%02X%02X", Int(seen.r), Int(seen.g), Int(seen.b))
+                fail("\(source.file): the background is \(hex), not the key \(forced). Regenerate it on a plain flat \(forced) background")
+            }
+        }
+        keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced
+    }
     else if let k = detectKey(bmp) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = String(format: "#%02X%02X%02X", Int(k.r), Int(k.g), Int(k.b)) }
-    let found = findPoses(bmp, file: source.file, allowSplit: spec.state != "jumping")
+    let found = findPoses(bmp, file: source.file, allowSplit: spec.state != "jumping", need: source.frames)
     if found.split > 0 { warnings.append("\(source.file): split \(found.split) touching pose(s)") }
     foundCounts[spec.state] = found.poses.count
     let poses = fitCount(found.poses, source.frames, file: source.file)
@@ -524,8 +554,31 @@ if let state = args["check"] {
     emit(0)
 }
 
-// MARK: assemble the sheet
+// MARK: gates before assembly
+// The workflow's checks are enforced here rather than left to the agent's discipline: every strip must
+// have been checked (its row preview is newer than the strip), and look rows need their cardinal anchors.
+// --skip-gates is for maintainers repacking existing strips, never for a creation run.
 let hasLook = findFile("look-a") != nil && findFile("look-b") != nil
+let gates = args["skip-gates"] == nil
+func mtime(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date }
+if gates {
+    guard let qa = qaDir else { fail("--qa <dir> is required: pet-pack writes the review files there") }
+    var unchecked: [String] = []
+    for spec in SPECS {
+        guard let url = findFile(spec.file) else { continue }
+        let row = (qa as NSString).appendingPathComponent("rows/\(spec.state).png")
+        if let r = mtime(row), let st = mtime(url.path), r >= st { continue }
+        unchecked.append(spec.state)
+    }
+    if !unchecked.isEmpty {
+        fail("not checked yet: \(unchecked.joined(separator: ", ")). Run --check <state> for each and look at qa/rows/<state>.png before hatching")
+    }
+    if hasLook && findFile("look-cardinals") == nil {
+        fail("missing strips/look-cardinals: generate and approve the four cardinal anchors (up, right, down, left) before the look rows")
+    }
+}
+
+// MARK: assemble the sheet
 let rows = hasLook ? 11 : 9
 let W = CW * 8, H = CH * rows
 let sheet = newCanvas(W, H)
@@ -596,18 +649,8 @@ if hasLook {
     if !lookDrift.isEmpty { warnings.append("look cells differ from idle in size or ground line: \(lookDrift.joined(separator: ","))") }
 }
 
-// MARK: write
-let petDir = (outRoot as NSString).appendingPathComponent(id)
-try? FileManager.default.createDirectory(atPath: petDir, withIntermediateDirectories: true)
-let sheetPath = (petDir as NSString).appendingPathComponent("spritesheet.png")
-writePNG(final, sheetPath)
-let manifest: [String: Any] = ["id": id, "displayName": name, "description": petDescription,
-                               "spritesheetPath": "spritesheet.png", "spriteVersionNumber": hasLook ? 2 : 1]
-try! JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
-    .write(to: URL(fileURLWithPath: (petDir as NSString).appendingPathComponent("pet.json")))
-
-report = ["ok": true, "id": id, "dir": petDir, "spritesheet": sheetPath, "size": "\(W)x\(H)", "cell": "\(CW)x\(CH)",
-          "spriteVersionNumber": hasLook ? 2 : 1, "frames": frameCounts, "found": foundCounts, "chroma": keysUsed,
+report = ["ok": true, "id": id, "size": "\(W)x\(H)", "cell": "\(CW)x\(CH)", "spriteVersionNumber": hasLook ? 2 : 1,
+          "frames": frameCounts, "found": foundCounts, "chroma": keysUsed,
           "checks": ["jumpLiftPx": jumpLift, "edgeCells": edgeCells, "lookDrift": lookDrift]]
 
 // MARK: QA sheets and previews
@@ -688,4 +731,44 @@ if let qa = qaDir {
     let d = try! JSONSerialization.data(withJSONObject: report.merging(["warnings": warnings]) { a, _ in a }, options: [.prettyPrinted, .sortedKeys])
     try? d.write(to: URL(fileURLWithPath: qaPath("report.json")))
 }
+// MARK: review gate
+// With look rows, the pet is installed only after the agent has reviewed directions.png and recorded a
+// verdict for all sixteen directions in qa/direction-review.md, none of them a fail.
+if gates && hasLook, let qa = qaDir {
+    let reviewPath = (qa as NSString).appendingPathComponent("direction-review.md")
+    let labels = ["000", "022.5", "045", "067.5", "090", "112.5", "135", "157.5", "180", "202.5", "225", "247.5", "270", "292.5", "315", "337.5"]
+    var problem: String?
+    if let text = try? String(contentsOfFile: reviewPath, encoding: .utf8),
+       let reviewed = mtime(reviewPath), let lookA = findFile("look-a"), let lookB = findFile("look-b"),
+       reviewed >= (mtime(lookA.path) ?? .distantPast), reviewed >= (mtime(lookB.path) ?? .distantPast) {
+        let lines = text.components(separatedBy: .newlines)
+        let missing = labels.filter { l in !lines.contains { $0.contains(l) } }
+        let failed = labels.filter { l in lines.contains { $0.contains(l) && $0.lowercased().contains("fail") } }
+        if !missing.isEmpty { problem = "qa/direction-review.md has no line for: \(missing.joined(separator: ", "))" }
+        else if !failed.isEmpty { problem = "directions marked fail: \(failed.joined(separator: ", ")). Regenerate the look row that contains them" }
+    } else {
+        problem = "review qa/directions.png and write qa/direction-review.md (one line per direction: degrees | expected | observed | pass/warning/fail), newer than both look strips"
+    }
+    if let problem {
+        report["ok"] = false
+        report["installed"] = false
+        report["error"] = "Not installed yet: \(problem). Then run the same command again."
+        emit(1)
+    }
+}
+
+// MARK: write
+let petDir = (outRoot as NSString).appendingPathComponent(id)
+try? FileManager.default.createDirectory(atPath: petDir, withIntermediateDirectories: true)
+let sheetPath = (petDir as NSString).appendingPathComponent("spritesheet.png")
+writePNG(final, sheetPath)
+let manifest: [String: Any] = ["id": id, "displayName": name, "description": petDescription,
+                               "spritesheetPath": "spritesheet.png", "spriteVersionNumber": hasLook ? 2 : 1]
+try! JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+    .write(to: URL(fileURLWithPath: (petDir as NSString).appendingPathComponent("pet.json")))
+
+report["dir"] = petDir
+report["spritesheet"] = sheetPath
+
+report["installed"] = true
 emit(0)

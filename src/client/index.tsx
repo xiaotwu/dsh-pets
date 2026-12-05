@@ -121,7 +121,9 @@ async function petChat(ctx: Ctx, petsDir: string): Promise<string> {
       workspace = await workspaces.create({ path: petsDir })
       await workspaces.rename?.(workspace!.workspaceId, 'Pets').catch(() => undefined)
     }
-    return await ui.connectWorkspace(workspace!.workspaceId)
+    // Always Standard mode: hatch-pet needs its skill catalog and direct image tools, and the user's
+    // new-task default may be PTC, Minimal or Creator.
+    return await ui.connectWorkspace(workspace!.workspaceId, { agentPreset: 'standard' })
   }
   return await ctx.sessions.create({ cwd: petsDir })
 }

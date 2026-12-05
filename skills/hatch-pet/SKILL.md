@@ -8,6 +8,8 @@ whenToUse: The user asks to create, hatch, design, redraw, fix or check a pet / 
 
 Make an original, consistent pet that reads clearly at about 130 pixels tall, animate it through every state, prove the motion to the user, and install it. The sprite sheet is the v2 layout: 8 columns × 11 rows, nine animation states and sixteen look directions.
 
+Run this in a **Standard mode** chat with **Workspace Write** permission and an image-capable model. New chats, including the one Create opens, start in Standard mode; keep it. Minimal mode cannot load this skill, and PTC mode routes every tool call through code, so the images never appear in the chat and are easy to skip checking.
+
 Pick the mode from the request:
 - **Create** (default): the whole workflow below.
 - **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (step 3 or 4), then repeat steps 5 and 6.
@@ -55,6 +57,8 @@ If a result has no `savedTo`, the tool did not save it to the workspace. Stop an
   - If no default is configured, retry once with the subscription the user logged in to (`chatgpt-sub`, `google-sub` or `grok-sub`) and keep it for the rest of the run.
   - On an exhausted quota or rate limit (HTTP 429), do not retry that provider. Tell the user which one ran out and ask whether to switch.
   - Never read credential files.
+- **The reference image defines the character, not its name.** When the user attaches an image, describe the identity only from what the image shows: eye colour, hair, horns or ears, outfit, gloves, shoes, props. Do not fill in details from what you remember about a character of that name; names are often wrong or shared. If the name and the image disagree, follow the image and mention it.
+- **pet-pack enforces the checks.** A full run refuses to hatch until every strip has been checked with `--check`, refuses look rows without `strips/look-cardinals`, and does not install until `qa/direction-review.md` records all sixteen directions without a fail. Never use `--skip-gates`; it exists for maintainers repacking old pets.
 - **Originality.** Keep the character original, or follow the identity the user supplied. No logos, readable text, slogans, UI, speech bubbles, scenery or watermarks, unless the user supplied the mark and asked for it.
 
 ## Checklist
@@ -114,7 +118,7 @@ Accept it only if all of these hold. Otherwise generate it again.
 
 ## 3. Animation rows
 
-Generate `idle` first, then `running-right`. They prove that the identity and gait hold before you spend time on the rest. Then the other states, in any order.
+Generate `idle` first, then `running-right`. They prove that the identity and gait hold before you spend time on the rest. After both pass, the other six states are independent: you may generate them in parallel (at most three at a time) if your tools allow, but check and accept each one on its own.
 
 For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<id>/base.<ext>", <every file in refs/>]` and the aspect ratio from the table. Prompt:
 
@@ -169,42 +173,53 @@ Body, size and ground line stay the same as idle in every look pose; only the ga
 
 ## 5. Hatch, review and show
 
-Run pet-pack once all strips are accepted (`look-cardinals` is ignored):
+Run pet-pack once all strips are accepted (`look-cardinals` is only checked for presence):
 
 ```bash
 "{{PET_PACK}}" --strips "{{CREATED_DIR}}/.work/<id>/strips" --id <id> --name "<Name>" \
   --description "<description>" --out "{{CREATED_DIR}}" --qa "{{CREATED_DIR}}/.work/<id>/qa" --chroma "<key>"
 ```
 
-Quote every value. Unquoted, the shell treats `#FF00FF` as a comment.
+Quote every value. Unquoted, the shell treats `#FF00FF` as a comment. The same command runs twice: once to build everything for review, once to install.
 
-**The JSON report:**
-- `"ok": true`: the sheet passed the structural gates and is installed at `{{CREATED_DIR}}/<id>/`.
-  - `checks.jumpLiftPx`: how far the jump rises above idle.
-  - `checks.edgeCells`: poses touching their cell edge, which may be clipped.
-  - `checks.lookDrift`: look cells whose size or ground line differs from idle.
-  - Treat a non-empty `edgeCells` or `lookDrift` as a problem to inspect, not to ignore.
-- `"ok": false`: `error` names the failure, for example an empty cell or a jump that never leaves the ground. Fix the source strip and run again. Never edit the sheet.
+**First run.** pet-pack builds the sheet and writes `qa/contact.png`, `qa/directions.png`, `qa/previews/*.gif` and `qa/report.json`, then stops with `"installed": false` and `Not installed yet: review qa/directions.png …`. That is expected. Other `"ok": false` errors name what to fix first:
+- a strip not checked;
+- `look-cardinals` missing;
+- an empty or dirty cell;
+- a jump that never leaves the ground;
+- a background that is not the key colour.
 
-**Review the result** by opening each file (in `qa/`):
-- `contact.png`, every row on a checkerboard: same character everywhere; no key-coloured fringe or smudge; nothing clipped; row 2 faces right and row 3 faces left; row 5 leaves the ground.
-- `directions.png`, the 16 look cells on a clock around the idle pose: each cell must look toward its label.
+Fix the source strip. Never edit the sheet.
 
-Write `qa/direction-review.md`, a table with one line per direction: `degrees | expected | observed (where the pupils, nose and head point) | pass / warning / fail`.
-- **Fail**, then regenerate the containing look row and hatch again:
-  - a cardinal (000, 090, 180, 270) that is wrong or ambiguous;
+The report's `checks` list three things:
+- `jumpLiftPx`: how far the jump rises above idle;
+- `edgeCells`: poses touching their cell edge, which may be clipped;
+- `lookDrift`: look cells whose size or ground line differs from idle.
+
+A non-empty `edgeCells` or `lookDrift` means you must look at those cells.
+
+**Review.** Open the review files:
+- `contact.png`, every row on a checkerboard. Check for the same character everywhere, no key-coloured fringe or smudge, nothing clipped, row 2 facing right and row 3 facing left, and row 5 leaving the ground.
+- `directions.png`, the 16 look cells on a clock around the idle pose. Each cell must look toward its label.
+
+Write `qa/direction-review.md`: a table with one line per direction, `degrees | expected | observed (where the pupils, nose and head point) | pass / warning / fail`, using the labels `000`, `022.5`, … `337.5`.
+- **Fail**, then regenerate the containing look row, check it, and start step 5 again:
+  - a wrong or ambiguous cardinal (000, 090, 180, 270);
   - any cell pointing into the wrong quadrant;
-  - two neighbours that reverse direction, including across 157.5→180 and 337.5→000;
-  - a pose that changes identity, loses a prop, or jumps in size.
-- **Warning**, allowed if the loop still reads clockwise: an in-between pose that looks almost like its neighbour.
+  - neighbours reversing direction, including across 157.5→180 and 337.5→000;
+  - a pose that changes identity, loses a prop or jumps in size.
+- **Warning**, which is allowed: an in-between pose that looks almost like its neighbour while the loop still reads clockwise.
 
-**Show the motion** before calling it done. A still image does not prove the animation. Show the user:
+**Show the motion.** A still image does not prove the animation. Show the user:
 - `contact.png`;
 - `previews/idle-jump-idle.gif`;
 - `previews/all-states.gif`;
-- `previews/look-loop.gif`.
+- `previews/look-loop.gif`;
+- your direction table.
 
-Ask whether they want changes. Apply feedback to the affected strips only (back to step 3 or 4), then hatch and review again.
+Ask whether they want changes. Apply any feedback to the affected strips only (back to step 3 or 4), then run step 5 again.
+
+**Second run.** With the review recorded and no fail, the same command installs the pet: `"ok": true, "installed": true`.
 
 **Repairing.** Name the root cause before acting: identity, state meaning, a background that did not key cleanly, a clipped or merged pose, scale or baseline, or look direction.
 - Regenerate only the strip that is actually wrong, and keep every strip that passed.
