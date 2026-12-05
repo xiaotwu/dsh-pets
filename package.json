@@ -1,6 +1,6 @@
 {
   "name": "dsh-pets",
-  "version": "0.8.14",
+  "version": "0.8.15",
   "description": "Animated pets for DeepSeek Harness: a floating companion that follows your threads, with Codex Pets import",
   "type": "module",
   "main": "lib/index.js",

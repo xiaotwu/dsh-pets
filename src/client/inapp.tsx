@@ -213,10 +213,10 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
       <Fit><div className={`dsh-pets-controls${showControls ? ' show' : ''}${extendLeft ? ' left' : ''}`} role="toolbar" aria-label={t.title}>
         <button type="button" title={t.newChat} aria-pressed={chat}
           onClick={() => { setChat(v => !v); setTray(false); globalThis.setTimeout(() => inputRef.current?.focus(), 30) }}>
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M21 3 3 10.4l7.2 3.1M21 3l-7.4 18-3.4-7.5M21 3 10.2 13.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
         <button type="button" title={t.threads} aria-pressed={tray} onClick={() => { setTray(v => !v); setChat(false) }}>
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6M9 17v1a3 3 0 0 0 6 0v-1" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {status !== 'idle' && <span className={`dsh-pets-badge s-${status}`} />}
         </button>
         {(chat || tray) && (

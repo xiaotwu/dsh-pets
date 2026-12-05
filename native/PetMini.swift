@@ -481,7 +481,7 @@ final class Card: NSVisualEffectView {
         state = .active
         appearance = NSAppearance(named: .vibrantDark)
         wantsLayer = true
-        layer?.cornerRadius = 13
+        layer?.cornerRadius = 18
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         layer?.borderWidth = 1
@@ -745,7 +745,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
                     chatCard.isHidden = !chatOpen
                     if chatOpen {
                         let r = place(chatCard, width - 16, 38)
-                        field.frame = NSRect(x: 12, y: 9, width: r.width - 24, height: 20)
+                        field.frame = NSRect(x: 16, y: 9, width: r.width - 32, height: 20)
                         y += 44
                     }
                 default:
@@ -823,9 +823,13 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             (parent ?? controls).addSubview(button)
             buttons[id] = button
         }
-        make("chat", "pencil", "New chat", 8)
-        make("tray", "bell", "Threads", 48)
+        make("chat", "paperplane", "New chat", 8)
+        make("tray", "line.3.horizontal", "Threads", 48)
         make("collapse", "chevron.up", "Collapse", 1, in: collapseChip)
+        // Capsule style: single-line pieces are full pills; cards keep 18px corners.
+        controls.layer?.cornerRadius = 17
+        collapseChip.layer?.cornerRadius = 17
+        chatCard.layer?.cornerRadius = 19
         badge.wantsLayer = true
         badge.layer?.cornerRadius = 3.5
         badge.frame = NSRect(x: 48 + 22, y: 7, width: 7, height: 7)

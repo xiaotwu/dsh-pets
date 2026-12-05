@@ -54,10 +54,9 @@ export const STYLES = `
 /* ⌃ (34px + 2px gap) only extends the bar to the right: an equal left margin keeps ✎ and 🔔 where they were. */
 /* ⌃ sits outside the bar's layout as an attached glass button, so the bar never changes width and ✎ / 🔔
    never move. It goes on the right, or on the left when the pet is close to the window's right edge. */
-.dsh-pets-controls .dsh-pets-collapse { position: absolute; top: -1px; left: calc(100% + 4px); width: 36px; height: calc(100% + 2px);
-  border-radius: 12px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
-  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.2); animation: dsh-pets-fade .16s ease-out; }
-.dsh-pets-controls .dsh-pets-collapse:hover { background: rgba(60,64,80,.86); }
+.dsh-pets-controls .dsh-pets-collapse { position: absolute; top: 0; left: calc(100% + 4px); width: 38px; height: 100%;
+  border-radius: 999px; animation: dsh-pets-fade .16s ease-out; }
+.dsh-pets-controls .dsh-pets-collapse:hover { background: rgba(60,66,92,.7); }
 .dsh-pets-controls.left .dsh-pets-collapse { left: auto; right: calc(100% + 4px); }
 .dsh-pets-controls.show::after { content: ''; position: absolute; left: -12px; right: -12px; height: 14px; }
 .dsh-pets-stack.below .dsh-pets-controls.show::after { bottom: 100%; }
@@ -72,19 +71,20 @@ export const STYLES = `
   font-size: 12px; font-weight: 500; color: #fff; background: rgba(22,26,46,.88); box-shadow: 0 4px 14px rgba(0,0,0,.18);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: dsh-pets-fade .2s ease-out; }
 .dsh-pets-bubble i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.dsh-pets-controls { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
-  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.2);
+.dsh-pets-controls { display: flex; gap: 2px; padding: 4px; border-radius: 999px;
   opacity: 0; transform: translateY(-4px); transition: opacity .16s, transform .16s; visibility: hidden; }
 .dsh-pets-controls.show { opacity: 1; transform: none; visibility: visible; }
-.dsh-pets-controls button { position: relative; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #fff;
+.dsh-pets-controls button { position: relative; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: #fff;
   display: grid; place-items: center; cursor: pointer; }
 .dsh-pets-controls button:hover, .dsh-pets-controls button[aria-pressed="true"] { background: rgba(255,255,255,.14); }
 .dsh-pets-badge { position: absolute; top: 4px; right: 7px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(24,27,40,.9); }
-.dsh-pets-card-glass { width: 264px; box-sizing: border-box; border-radius: 14px; color: #fff; background: var(--glass);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
-  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: dsh-pets-fade .16s ease-out; }
-.dsh-pets-chat { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; }
+.dsh-pets-card-glass { width: 264px; box-sizing: border-box; border-radius: 18px; color: #fff; animation: dsh-pets-fade .16s ease-out; }
+/* Capsule glass, shared by the capsule's look: translucent frosted fill, a top inner highlight, a thin light
+   edge and a soft shadow. Single-line pieces are full pills; multi-line cards use 18px corners. */
+.dsh-pets-controls, .dsh-pets-controls .dsh-pets-collapse, .dsh-pets-card-glass {
+  background: rgba(24,28,44,.5); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 10px 28px rgba(8,12,30,.3), 0 0 0 1px rgba(255,255,255,.16); }
+.dsh-pets-chat { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 14px; border-radius: 999px; }
 .dsh-pets-chat input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .dsh-pets-chat input::placeholder { color: rgba(255,255,255,.5); }
 .dsh-pets-chat button { width: 26px; height: 26px; border-radius: 50%; border: 0; background: #4d6bfe; color: #fff; display: grid; place-items: center; cursor: pointer; }
@@ -92,12 +92,12 @@ export const STYLES = `
 .dsh-pets-tray { padding: 8px 6px 6px; }
 .dsh-pets-tray-head { font-size: 11px; font-weight: 600; opacity: .55; padding: 0 8px 6px; letter-spacing: .02em; }
 .dsh-pets-tray-empty { font-size: 12px; opacity: .5; padding: 2px 8px 6px; }
-.dsh-pets-tray-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
+.dsh-pets-tray-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 10px; cursor: pointer; font-size: 12.5px; }
 .dsh-pets-tray-row:hover { background: rgba(255,255,255,.1); }
 .dsh-pets-tray-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-pets-tray-status { font-size: 11px; opacity: .55; flex: none; }
 .dsh-pets-menu-scrim { position: fixed; inset: 0; z-index: 61; }
-.dsh-pets-menu { position: fixed; z-index: 62; width: auto; min-width: 150px; padding: 4px; }
+.dsh-pets-menu { position: fixed; z-index: 62; width: auto; min-width: 150px; padding: 4px; border-radius: 14px; }
 .dsh-pets-menu button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px 10px; border-radius: 7px; font-size: 12.5px; cursor: pointer; }
 .dsh-pets-menu button:hover { background: rgba(255,255,255,.12); }
 .s-running.dsh-pets-badge, .s-running.dsh-pets-bubble i { background: #6f8cff; }
