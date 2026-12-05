@@ -10,13 +10,15 @@ Make an original, consistent pet that reads clearly at about 130 pixels tall, an
 
 Run this in a **Standard mode** chat with **Workspace Write** permission and a strong image-capable model. New chats, including the one Create opens, start in Standard mode; keep it. Minimal mode cannot load this skill, and PTC mode routes every tool call through code, so the images never appear in the chat and are easy to skip checking.
 
-Requests often arrive from the `/pet` command, which opens this chat and sends one line such as "Use the hatch-pet skill to create a new pet: …", "… in Repair mode for …" or "… in Upgrade mode for …", sometimes followed by `Reference images: <paths>`. Treat those paths as the user's attached references (copy them into `refs/`) and the rest of the line as the user's request.
+## Modes
+
+Requests come from the user typing here, from **Settings → Pets → Create**, or from the `/pet` command, which opens this chat and sends one line such as "Use the hatch-pet skill to create a new pet: …", "… in Repair mode for …" or "… in Upgrade mode for …", sometimes followed by `Reference images: <paths>`. Treat those paths as the user's attached references (copy them into `refs/`) and the rest of the line as the user's request.
 
 Pick the mode from the request:
 - **Create** (default): the whole workflow below.
-- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (step 3 or 4), then repeat steps 5 and 6. A pet without working files (built-in, imported or Codex) is repaired by treating its current sheet as the reference image of a Create run with the same id.
-- **Upgrade** a 9-row pet to sixteen look directions: keep its rows exactly. Start `.work/<id>/`, use the existing sheet as the identity reference, do step 4 only (`look-cardinals`, `look-a`, `look-b`), then hatch with `--from-sheet "<existing sheet>"` added to the step 5 command, so rows 0–8 are copied unchanged.
-- **Check only**: run step 5 on the existing strips and report; generate nothing and install nothing new.
+- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (section 3 or 4), then repeat sections 5 and 6. A pet without working files (built-in, imported or Codex) is repaired by treating its current sheet as the reference image of a Create run with the same id.
+- **Upgrade** a 9-row pet to sixteen look directions: keep its rows exactly. Start `.work/<id>/`, use the existing sheet as the identity reference, do section 4 only (`look-cardinals`, `look-a`, `look-b`), then hatch with `--from-sheet "<existing sheet>"` added to the section 5 command, so rows 0–8 are copied unchanged.
+- **Check only**: run section 5 on the existing strips and report; generate nothing and install nothing new.
 
 ## Where everything goes
 
@@ -28,13 +30,13 @@ This chat runs in the **Pets** workspace, `{{CREATED_DIR}}`. Writing anywhere in
 │  ├─ pet.json
 │  └─ spritesheet.png
 ├─ .work/<id>/                 everything else for this pet
-│  ├─ brief.md                 step 1
+│  ├─ brief.md                 section 1
 │  ├─ refs/ref-<n>.<ext>       reference images from the user, if any
 │  ├─ raw/<NN>-<what>.<ext>    every generated image, as generated, numbered in call order
 │  ├─ base.<ext>               the accepted canonical base
 │  ├─ strips/<state>.<ext>     one accepted strip per state (state names below)
 │  └─ qa/                      written by pet-pack (rows/, contact.png, directions.png, previews/, report.json)
-│                              plus direction-review.md from step 5
+│                              plus direction-review.md from section 5
 └─ dsh-image-gen/              where the image tools save each result first; empty again when you finish
 ```
 
@@ -52,7 +54,7 @@ If a result has no `savedTo`, the tool did not save it to the workspace. Stop an
 
 - **Every visual comes from the image tools.** Use `generate_image` only for the base and `edit_image` for every other image.
   - Never draw, trace or patch the pet with SVG, HTML/canvas, Python/Node or any other code.
-  - Never reuse, copy, flip or recolour one strip to stand in for another. The only exception is `running-left`, which pet-pack mirrors from `running-right` (step 3).
+  - Never reuse, copy, flip or recolour one strip to stand in for another. The only exception is `running-left`, which pet-pack mirrors from `running-right` (section 3).
 - **Never process pixels yourself.** Do not cut, slice, re-space, re-key, resize or composite images, and do not write image-analysis scripts. pet-pack handles extraction, keying, scaling, registration, assembly and validation. Your job is to judge what you see.
 - **Never ask for a whole sprite sheet** or for several states in one image. One strip per state.
 - **Tools and providers.** If `generate_image` / `edit_image` are missing, stop. Tell the user to enable the **dsh-image-gen** plugin and log in to a provider on its plugin page.
@@ -67,12 +69,12 @@ If a result has no `savedTo`, the tool did not save it to the workspace. Stop an
 ## Checklist
 
 Show this checklist and keep it current. Mark a step done only when its output exists.
-1. **Getting `<Name>` ready**: `brief.md` written; references filed.
-2. **Imagining `<Name>`'s main look**: `base.<ext>` accepted.
-3. **Picturing `<Name>`'s poses**: all nine state strips and the look strips accepted, each checked with pet-pack.
-4. **Hatching `<Name>`**: the sheet passes, the user has seen the motion, and the pet is installed.
+1. **Getting `<Name>` ready** (section 1): `brief.md` written; references filed.
+2. **Imagining `<Name>`'s main look** (section 2): `base.<ext>` accepted.
+3. **Picturing `<Name>`'s poses** (sections 3 and 4): every state strip and look strip accepted, each checked with pet-pack.
+4. **Hatching `<Name>`** (sections 5 and 6): the sheet passes, the user has seen the motion, and the pet is installed.
 
-Budget about 2 minutes for step 1, 3 for step 2, 10 for the animation rows, 8 for the look rows and 5 for hatching. If you are far over, report progress and the blocker instead of cutting checks.
+Budget about 2 minutes for section 1, 3 for section 2, 10 for the animation rows, 8 for the look rows and 5 for hatching. If you are far over, report progress and the blocker instead of cutting checks.
 
 ## 1. Getting ready
 
@@ -90,7 +92,8 @@ Write `.work/<id>/brief.md`:
 - signature details: <markings, outfit, props; which side each is on>
 - identity lock: <6–10 short, concrete features that must appear in every image, e.g. "pointed elf ears", "white sleeveless high-collar dress with a cyan gem at the chest", "black ankle boots">
 - key: <#FF00FF or #00FF00>
-- look mechanics: <filled in step 4>
+- running-left: <mirror, or generate (holds something in one hand, a one-sided marking or an asymmetric face)>
+- look mechanics: <filled in section 4>
 - avoid: <what must not appear>
 ```
 
@@ -98,7 +101,7 @@ Write `.work/<id>/brief.md`:
 - **Style presets**: `chibi` (default), `pixel`, `plush`, `clay`, `sticker`, `flat-vector`, `3d-toy`, `painterly`, `ink`, `brand-inspired`. Any style works if it stays readable at pet size.
 - **Key**: the background colour, which must not appear on the pet. Use `#FF00FF` magenta, or `#00FF00` green when the pet is mostly pink, magenta or purple. Never pick a key that matches a main colour of the pet.
 - **References**: when the user attached images, they define the identity. Copy them to `refs/ref-1.<ext>`, `refs/ref-2.<ext>`, ….
-- **Identity lock**: the features that make this character recognisable, read off the reference (or the description) one by one: head (hair colour, length and shape, horns, ears, accessories), face (eye colour and shape), outfit top to bottom (neckline, sleeves, chest details, skirt or trousers, legwear), hands (gloves), feet (footwear), body extras (tail, wings). Write each as a short, concrete phrase. Every prompt from step 2 on repeats this list word for word.
+- **Identity lock**: the features that make this character recognisable, read off the reference (or the description) one by one: head (hair colour, length and shape, horns, ears, accessories), face (eye colour and shape), outfit top to bottom (neckline, sleeves, chest details, skirt or trousers, legwear), hands (gloves), feet (footwear), body extras (tail, wings). Write each as a short, concrete phrase. Every prompt from section 2 on repeats this list word for word.
 
 **Clean reference.** Illustrations made for other purposes, such as key art, posters, game splash art or screenshots, often show the character small, cropped, mid-action, or buried in effects and background, and image models then invent the details they cannot see. If the character fills less than about half the reference, is partly hidden, or is surrounded by effects, make a clean reference first:
 - `edit_image` with `source_paths` = the reference, `aspect_ratio: "2:3"`;
@@ -150,7 +153,7 @@ For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<i
 
 **Effects.** Prefer pose, expression and silhouette over effects. Never ask for speed lines, motion arcs, wave marks, afterimages, blur, dust, shadows, glow, sparkles, floating symbols or punctuation, or speech bubbles. An effect is allowed only when it explains the state, touches the body, and stays in the same pose (for example a tear on the cheek in `failed`).
 
-**`running-left`.** pet-pack mirrors `running-right` frame by frame, keeping the order, when no `running-left` strip exists. Generate `running-left` yourself (8 poses, facing screen-LEFT, `21:9`) only when mirroring would be wrong: a marking on one side, an asymmetric face, or a prop held in one hand.
+**`running-left`.** pet-pack mirrors `running-right` frame by frame, keeping the order, when no `running-left` strip exists. Mirroring moves everything to the other side, so decide in the brief, before `running-right`: if the pet holds anything in one hand (a lantern, wand, tool or bag), wears a marking or accessory on one side, or has an asymmetric face, set `running-left: generate` and generate it yourself (8 poses facing screen-LEFT, `21:9`, the prop in the same hand as in the base). Otherwise set `running-left: mirror`.
 
 **Check each strip as soon as it is filed:**
 
@@ -218,7 +221,7 @@ A non-empty `edgeCells` or `lookDrift` means you must look at those cells.
 - `directions.png`, the 16 look cells on a clock around the idle pose. Each cell must look toward its label.
 
 Write `qa/direction-review.md`: a table with one line per direction, `degrees | expected | observed (where the pupils, nose and head point) | pass / warning / fail`, using the labels `000`, `022.5`, … `337.5`.
-- **Fail**, then regenerate the containing look row, check it, and start step 5 again:
+- **Fail**, then regenerate the containing look row, check it, and start section 5 again:
   - a wrong or ambiguous cardinal (000, 090, 180, 270);
   - any cell pointing into the wrong quadrant;
   - neighbours reversing direction, including across 157.5→180 and 337.5→000;
@@ -232,7 +235,7 @@ Write `qa/direction-review.md`: a table with one line per direction, `degrees | 
 - `previews/look-loop.gif`;
 - your direction table.
 
-Ask whether they want changes. Apply any feedback to the affected strips only (back to step 3 or 4), then run step 5 again.
+Ask whether they want changes. Apply any feedback to the affected strips only (back to section 3 or 4), then run section 5 again.
 
 **Second run.** With the review recorded and no fail, the same command installs the pet: `"ok": true, "installed": true`.
 
@@ -243,5 +246,5 @@ Ask whether they want changes. Apply any feedback to the affected strips only (b
 ## 6. Finish
 
 1. `{{CREATED_DIR}}/dsh-image-gen/` holds no file from this run; everything is in `raw/`.
-2. Tell the user, in their language, that `<Name>` is installed. It appears in **Settings → Pets** with the label **Created**; selecting it there makes it the active pet.
+2. Tell the user, in their language, that `<Name>` is installed. It appears in **Settings → Pets** with the label **Created**; selecting it there, or typing `/pet use <Name>`, makes it the active pet.
 3. Mention that `{{CREATED_DIR}}/<id>/` is a complete Codex Pets folder. It can be copied into `~/.codex/pets/`. For the 1536-pixel-wide sheet, run pet-pack again with `--cell 192` and another `--out` folder.
