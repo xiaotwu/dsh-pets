@@ -123,6 +123,28 @@ func keyOut(_ b: inout Bitmap, _ key: (r: Double, g: Double, b: Double)) {
     }
 }
 
+func hueSat(_ r: Double, _ g: Double, _ b: Double) -> (hue: Double, sat: Double) {
+    let mx = max(r, g, b), mn = min(r, g, b), d = mx - mn
+    guard mx > 0, d > 0 else { return (0, 0) }
+    var h: Double
+    if mx == r { h = (g - b) / d } else if mx == g { h = 2 + (b - r) / d } else { h = 4 + (r - g) / d }
+    h *= 60; if h < 0 { h += 360 }
+    return (h, d / mx)
+}
+
+/// Generated "ground shadows" are often a darker shade of the key colour: same hue, lower value, so the
+/// distance key keeps them as a purple (or dark green) smudge under the feet. Remove anything that still
+/// has the key's hue and is clearly saturated; real character colours sit outside this narrow hue window.
+func keyShadows(_ b: inout Bitmap, _ key: (r: Double, g: Double, b: Double)) {
+    let k = hueSat(key.r, key.g, key.b)
+    guard k.sat > 0.5 else { return }
+    for i in stride(from: 0, to: b.px.count, by: 4) where b.px[i + 3] > 0 {
+        let p = hueSat(Double(b.px[i]), Double(b.px[i + 1]), Double(b.px[i + 2]))
+        var dh = abs(p.hue - k.hue); if dh > 180 { dh = 360 - dh }
+        if dh < 14 && p.sat > 0.3 { b.px[i] = 0; b.px[i + 1] = 0; b.px[i + 2] = 0; b.px[i + 3] = 0 }
+    }
+}
+
 /// Remove key-colored spill from edge pixels (within 3 px of transparency). JPEG chroma subsampling
 /// leaves a tinted rim that keying alone cannot remove.
 func despill(_ b: inout Bitmap, _ key: (r: Double, g: Double, b: Double)) {
@@ -241,6 +263,34 @@ func findPoses(_ b: Bitmap, file: String, allowSplit: Bool) -> (poses: [Pose], s
         } else if let g = detailOwner[l - 1] { owner[p] = g }
     }
 
+    // Touching poses: the column cuts only seed the split. Pixels away from a cut keep their side; the band
+    // around each cut is then grown from both sides through the shape (geodesic BFS), so the boundary follows
+    // the bridge where the poses meet instead of a straight vertical line through ears or tails.
+    let band = max(3, Int(medianW * 0.18))
+    for (compIndex, gs) in groupOfComp where gs.count > 1 {
+        let c = comps[compIndex], id = Int32(compIndex + 1)
+        var queue: [Int] = []
+        var head = 0
+        var assigned = [Int: Int]()
+        for y in c.minY...c.maxY { for x in c.minX...c.maxX where label[y * b.w + x] == id {
+            let p = y * b.w + x
+            guard let g = gs.first(where: { x >= groups[$0].x0 && x <= groups[$0].x1 }) else { continue }
+            let gr = groups[g]
+            let nearCut = (gr.x0 != c.minX && x - gr.x0 < band) || (gr.x1 != c.maxX && gr.x1 - x < band)
+            if nearCut { owner[p] = -1 } else { owner[p] = g; assigned[p] = g; queue.append(p) }
+        } }
+        while head < queue.count {
+            let p = queue[head]; head += 1
+            let g = owner[p], x = p % b.w, y = p / b.w
+            for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
+                let nx = x + dx, ny = y + dy
+                guard nx >= c.minX, ny >= c.minY, nx <= c.maxX, ny <= c.maxY else { continue }
+                let q = ny * b.w + nx
+                if label[q] == id && assigned[q] == nil { assigned[q] = g; owner[q] = g; queue.append(q) }
+            } }
+        }
+    }
+
     // Bounding boxes from ownership.
     var box = [(x0: Int, x1: Int, y0: Int, y1: Int)](repeating: (Int.max, -1, Int.max, -1), count: groups.count)
     for p in 0..<(b.w * b.h) where owner[p] >= 0 {
@@ -357,8 +407,8 @@ func place(row: Int, specIndex: Int, mirrorFrom: Spec? = nil) {
         if spec.state == "idle" { fail("missing strip idle.png in \(stripsDir)") }
         warnings.append("\(spec.state): no strip; row left empty"); frameCounts[spec.state] = 0; return
     }
-    if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) { keyOut(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced }
-    else if let k = detectKey(bmp) { keyOut(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = String(format: "#%02X%02X%02X", Int(k.r), Int(k.g), Int(k.b)) }
+    if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced }
+    else if let k = detectKey(bmp) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = String(format: "#%02X%02X%02X", Int(k.r), Int(k.g), Int(k.b)) }
     let found = findPoses(bmp, file: source.file, allowSplit: spec.state != "jumping")
     if found.split > 0 { warnings.append("\(source.file): split \(found.split) touching pose(s)") }
     let poses = fitCount(found.poses, source.frames, file: source.file)
