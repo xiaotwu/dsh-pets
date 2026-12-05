@@ -1,6 +1,6 @@
 # DeepSeek Harness Pets
 
-A DeepSeek Harness plugin that brings the Codex app's **Pets / Mini** feature to DeepSeek Harness. An animated companion follows the status of your conversations, either floating above every app or only inside the DeepSeek Harness window. It reads and imports **Codex Pets**, and can hatch new pets with real image generation.
+A DeepSeek Harness plugin that gives you an animated desktop pet. An animated companion follows the status of your conversations, either floating above every app or only inside the DeepSeek Harness window. It reads and imports **Codex Pets**, and can hatch new pets with real image generation.
 
 The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https://github.com/Neko3000/deepseek-whalechan)).
 
@@ -16,7 +16,7 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
 | Global shortcut | ⌥Space opens Quick Chat from any app. In app-only mode it brings DeepSeek Harness forward and opens the in-app Quick Chat. It can be turned off. |
 | `/pet` | Type it in the composer to show or hide the pet. |
 | Settings → Pets | Choose a pet, display mode, size and shortcut, and rename or delete imported and created pets. **Import** takes a codex-pets.net link or pet id (collections too), a GitHub repository / folder / file link, a direct .zip/.png/.webp link, a local path, or a chosen file. **Create** opens a clean chat in the **Pets** workspace for hatching a new pet. |
-| Create pet | Describe a pet. A new chat runs the bundled `hatch-pet` skill, which follows the Codex create-pet flow:<br>• generates a canonical base and pose strips with **dsh-image-gen**;<br>• `bin/pet-pack` keys out the background, finds each pose, registers scale and baseline, mirrors the left run, and assembles a Codex v2 sheet with a QA contact sheet. |
+| Create pet | Describe a pet, a brand or attach reference images. A new chat in the **Pets** workspace runs the bundled `hatch-pet` skill:<br>• generates a canonical base, nine animation strips, cardinal look anchors and two look-direction strips with **dsh-image-gen**, checking each strip with `pet-pack --check` as it lands;<br>• `bin/pet-pack` keys out the background and shadows, finds every pose (grids and touching poses included), registers scale and baseline, mirrors the left run, and assembles a v2 sprite sheet;<br>• QA: contact sheet, a labelled 16-direction clock, a written direction review, and GIF previews (each state, idle → jump → idle, look loop) shown to you before the pet is done. |
 
 ## Codex Pets compatibility
 
@@ -30,7 +30,7 @@ The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https:
   - 192×208 cells: v1 1536×1872 (9 rows) or v2 1536×2288 (11 rows, including 16 look directions);
   - HD sheets with the same cell aspect ratio, such as 384×416 cells. The built-in pet ships in HD for crisp Retina rendering.
 - Row order: idle, running-right, running-left, waving, jumping, failed, waiting, running, review, look 0–157.5°, look 180–337.5°.
-- Created and imported pets are stored in the Codex layout (see **Files**), so they can be copied back to Codex. Use `pet-pack --cell 192` to get a standard 1536-wide sheet.
+- Created and imported pets use the same folder layout as Codex Pets (see **Files**), so a pet folder can be copied into `~/.codex/pets/` as is. Use `pet-pack --cell 192` for a 1536-wide sheet.
 
 ## Files
 
@@ -44,7 +44,7 @@ Everything dsh-pets writes lives in `~/.dsh/pets/`:
 ├─ mini-window.json          the floating window's position
 ├─ imported/<id>/            pets added with Import: pet.json + spritesheet
 └─ created/                  the "Pets" workspace that Create opens chats in
-   ├─ <id>/                  finished pets: pet.json + spritesheet.png (a complete Codex pet folder)
+   ├─ <id>/                  finished pets: pet.json + spritesheet.png
    ├─ .work/<id>/            one pet's working files: brief.md, refs/, raw/, base, strips/, qa/
    └─ dsh-image-gen/         dsh-image-gen saves each result here first; the skill files it into raw/
 ```
@@ -67,7 +67,7 @@ lib/index.js        Host (Cordis) plugin:
                     - writes mini-state.json, reads mini-actions.jsonl
                     - starts and stops bin/pet-mini
                     - one-time dsh-image-gen setup; installs the hatch-pet skill
-lib/library.js      Pet library: built-in / imported / Codex pets, sheet validation, zip kits
+lib/library.js      Pet library: built-in / created / imported / Codex Pets folders, sheet validation, zip kits
 src/client/*        Browser side (built to lib/client.js):
                     - Settings → Pets page and nav icon
                     - in-app pet with a canvas HD renderer
@@ -75,7 +75,7 @@ src/client/*        Browser side (built to lib/client.js):
                     - ctx.uiSession.sessionStatus → activity sync
                     - Mini events (open thread / new chat / quick chat)
 native/PetMini.swift        Native floating window (AppKit, frosted glass, ⌥Space hotkey)
-native/PetPack.swift        pet-pack: generated pose strips → Codex sprite sheet + pet.json + QA contact sheet
+native/PetPack.swift        pet-pack: generated pose strips → v2 sprite sheet + pet.json + QA sheets and previews
 skills/hatch-pet/SKILL.md   Create-pet skill template (installed into ~/.dsh/skills)
 assets/pets/whale-chan/     Built-in default pet (sprite sheet, nav icon, NOTICE)
 ```

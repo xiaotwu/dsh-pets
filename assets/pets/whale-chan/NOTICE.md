@@ -4,7 +4,7 @@ This sprite sheet is a chibi fan rendition of **DeepSeek Whale-chan**, following
 <https://github.com/Neko3000/deepseek-whalechan>. It was produced with this repository's `hatch-pet` workflow:
 - the poses were generated with dsh-image-gen (Google Gemini and OpenAI image models), using the spec's
   reference sheets as identity references;
-- they were assembled with `bin/pet-pack` into an HD Codex v2 sheet (8x11 cells of 384x416).
+- they were assembled with `bin/pet-pack` into an HD v2 sheet (8x11 cells of 384x416).
 
 The reference images themselves are not included.
 

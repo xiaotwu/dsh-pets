@@ -1,18 +1,24 @@
-// pet-pack: turn generated pose strips into a Codex-compatible pet sprite sheet.
+// pet-pack: turn generated pose strips into a pet sprite sheet (v2 layout, also readable by Codex Pets).
 //
 //   pet-pack --strips <dir> --id <id> --name <name> [--description <text>] [--out <pets root>]
 //            [--chroma auto|#RRGGBB] [--cell 192|384] [--qa <dir>]
+//   pet-pack --strips <dir> --check <state> [--chroma ...] [--qa <dir>]
 //
 // <dir> holds one image per state: separated full-body poses on a flat chroma-key background (or real
 // transparency), ideally one row with the exact count; grids, a few extra or missing poses and touching
 // poses are tolerated (see findPoses / fitCount):
-//   idle.png(6) running-right.png(8) [running-left.png(8), else mirrored] waving.png(4)
-//   jumping.png(5) failed.png(8) waiting.png(6) running.png(6) review.png(6)
-//   [look-a.png(8): 000..157.5°, look-b.png(8): 180..337.5° → v2 sheet]
-// Any .png/.webp/.jpg extension works. Poses are found as connected regions, keyed,
-// decontaminated, scaled with one per-strip transform, registered on a shared baseline and
-// lower-body center, and assembled in Codex row order. Writes <out>/<id>/{spritesheet.png,pet.json}
-// and, with --qa, contact.png (checkerboard, labelled) + report.json. Prints a JSON report.
+//   idle(6) running-right(8) [running-left(8), else mirrored] waving(4) jumping(5) failed(8)
+//   waiting(6) running(6) review(6) [look-a(8): 000..157.5°, look-b(8): 180..337.5° → v2 sheet]
+// Any .png/.webp/.jpg extension works. Poses are found as connected regions; the key colour and its
+// darker shadows are removed and edges decontaminated; each strip gets one transform (the two look rows
+// share one), poses sit on a shared baseline and lower-body centre (jumping keeps its lift), and rows are
+// assembled in the standard order.
+//
+// --check <state> reads one strip and writes <qa>/rows/<state>.png without installing anything.
+// A full run writes <out>/<id>/{spritesheet.png,pet.json} and fails on empty or dirty cells or a jump that
+// never leaves the ground. With --qa it also writes contact.png, directions.png (labelled 16-direction
+// clock), previews/*.gif (each state, all states, idle-jump-idle, look loop) and report.json.
+// Prints a JSON report either way.
 import AppKit
 import Foundation
 
@@ -388,29 +394,27 @@ func cgImage(_ b: Bitmap) -> CGImage {
 }
 
 // MARK: assemble
-let hasLook = findFile("look-a") != nil && findFile("look-b") != nil
-let rows = hasLook ? 11 : 9
-let W = CW * 8, H = CH * rows
-let space = CGColorSpaceCreateDeviceRGB()
-guard let sheet = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: space,
-                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { fail("cannot allocate sheet") }
-sheet.interpolationQuality = .high
 let ground = Double(CH) * 0.955
 let targetHeight = Double(CH) * 0.84
 var frameCounts: [String: Int] = [:]
+var foundCounts: [String: Int] = [:]
 var keysUsed: [String: String] = [:]
+let space = CGColorSpaceCreateDeviceRGB()
 
-func place(row: Int, specIndex: Int, mirrorFrom: Spec? = nil) {
-    let spec = SPECS[specIndex]
+/// One strip, keyed and cut into the poses its row will show.
+struct Prepared { let state: String; let poses: [Pose]; let mirrored: Bool; let bandBase: [Int: Double] }
+
+func prepare(_ spec: Spec, mirrorFrom: Spec? = nil) -> Prepared? {
     let source = mirrorFrom ?? spec
     guard let url = findFile(source.file), var bmp = load(url) else {
         if spec.state == "idle" { fail("missing strip idle.png in \(stripsDir)") }
-        warnings.append("\(spec.state): no strip; row left empty"); frameCounts[spec.state] = 0; return
+        return nil
     }
     if let forced = args["chroma"], forced != "auto", let k = parseHex(forced) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = forced }
     else if let k = detectKey(bmp) { keyOut(&bmp, k); keyShadows(&bmp, k); despill(&bmp, k); keysUsed[spec.state] = String(format: "#%02X%02X%02X", Int(k.r), Int(k.g), Int(k.b)) }
     let found = findPoses(bmp, file: source.file, allowSplit: spec.state != "jumping")
     if found.split > 0 { warnings.append("\(source.file): split \(found.split) touching pose(s)") }
+    foundCounts[spec.state] = found.poses.count
     let poses = fitCount(found.poses, source.frames, file: source.file)
     // A long straight vertical edge on a pose's outer column means the strip was sliced, not separated.
     if found.split == 0 {
@@ -424,79 +428,177 @@ func place(row: Int, specIndex: Int, mirrorFrom: Spec? = nil) {
             }
         }
     }
-    // One transform per strip: median pose height → target height, capped so the widest pose fits.
-    let heights = poses.map { Double($0.bmp.h) }.sorted()
-    var scale = targetHeight / heights[heights.count / 2]
-    let widest = poses.map { Double($0.bmp.w) }.max()!
-    let tallest = heights.last!
     // Each row of a grid has its own ground line.
     var bandBase = [Int: Double]()
     for p in poses { bandBase[p.band] = max(bandBase[p.band] ?? 0, Double(p.bottom)) }
-    scale = min(scale, Double(CW) * 0.94 / widest, ground * 0.97 / tallest)
+    return Prepared(state: spec.state, poses: poses, mirrored: mirrorFrom != nil, bandBase: bandBase)
+}
+
+/// One transform for the given strips: median pose height → target height, capped so the widest and
+/// tallest poses fit. The two look rows share one transform so the gaze loop never changes size.
+func scaleFor(_ strips: [Prepared]) -> Double {
+    let poses = strips.flatMap { $0.poses }
+    let heights = poses.map { Double($0.bmp.h) }.sorted()
+    let widest = poses.map { Double($0.bmp.w) }.max()!
+    return min(targetHeight / heights[heights.count / 2], Double(CW) * 0.94 / widest, ground * 0.97 / heights.last!)
+}
+
+func draw(_ p: Prepared, row: Int, scale: Double, into ctx: CGContext, height H: Int) {
     // Jumping keeps the body the same size as every other row; when the generated jump is higher than
     // the cell allows, only the lift is compressed (uniformly, so the arc keeps its shape).
     var liftFactor = 1.0
-    if spec.state == "jumping" {
-        for p in poses {
-            let lift = (bandBase[p.band]! - Double(p.bottom)) * scale
-            let room = ground - Double(p.bmp.h) * scale - Double(CH) * 0.02
+    if p.state == "jumping" {
+        for pose in p.poses {
+            let lift = (p.bandBase[pose.band]! - Double(pose.bottom)) * scale
+            let room = ground - Double(pose.bmp.h) * scale - Double(CH) * 0.02
             if lift > room && lift > 0 { liftFactor = min(liftFactor, max(0, room) / lift) }
         }
     }
-    for (i, p) in poses.enumerated() {
-        let crop = cgImage(p.bmp)
-        let w = Double(p.bmp.w) * scale, h = Double(p.bmp.h) * scale
-        // Jumping keeps its airborne lift; every other row sits on the shared baseline.
-        let lift = spec.state == "jumping" ? (bandBase[p.band]! - Double(p.bottom)) * scale * liftFactor : 0
+    for (i, pose) in p.poses.enumerated() {
+        let crop = cgImage(pose.bmp)
+        let w = Double(pose.bmp.w) * scale, h = Double(pose.bmp.h) * scale
+        let lift = p.state == "jumping" ? (p.bandBase[pose.band]! - Double(pose.bottom)) * scale * liftFactor : 0
         let bottom = ground - lift
-        var left = Double(i * CW) + Double(CW) / 2 - p.anchorX * scale
+        var left = Double(i * CW) + Double(CW) / 2 - pose.anchorX * scale
         left = min(max(left, Double(i * CW) + 2), Double((i + 1) * CW) - w - 2)
         let top = Double(row * CH) + bottom - h
         // CGContext origin is bottom-left.
         let rect = CGRect(x: left, y: Double(H) - top - h, width: w, height: h)
-        sheet.saveGState()
-        sheet.clip(to: CGRect(x: i * CW, y: H - (row + 1) * CH, width: CW, height: CH))
-        if mirrorFrom != nil {
-            sheet.translateBy(x: rect.midX, y: 0); sheet.scaleBy(x: -1, y: 1); sheet.translateBy(x: -rect.midX, y: 0)
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: i * CW, y: H - (row + 1) * CH, width: CW, height: CH))
+        if p.mirrored {
+            ctx.translateBy(x: rect.midX, y: 0); ctx.scaleBy(x: -1, y: 1); ctx.translateBy(x: -rect.midX, y: 0)
         }
-        sheet.draw(crop, in: rect)
-        sheet.restoreGState()
-        if top < Double(row * CH) + 1 { warnings.append("\(spec.state) frame \(i): touches the top of its cell") }
+        ctx.draw(crop, in: rect)
+        ctx.restoreGState()
     }
-    frameCounts[spec.state] = poses.count
+    frameCounts[p.state] = p.poses.count
 }
 
-for (row, idx) in [0, 1, 2, 3, 4, 5, 6, 7, 8].enumerated() {
-    if SPECS[idx].state == "running-left" && findFile("running-left") == nil { place(row: row, specIndex: idx, mirrorFrom: SPECS[1]) }
-    else { place(row: row, specIndex: idx) }
+func newCanvas(_ w: Int, _ h: Int) -> CGContext {
+    guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { fail("cannot allocate \(w)x\(h) canvas") }
+    c.interpolationQuality = .high
+    return c
 }
-if hasLook { place(row: 9, specIndex: 9); place(row: 10, specIndex: 10) }
 
-// MARK: validate
-guard let final = sheet.makeImage(), let data = final.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { fail("cannot read back sheet") }
-let required = [6, 8, 8, 4, 5, 8, 6, 6, 6, 8, 8]
-var emptyCells: [String] = [], dirtyUnused: [String] = []
-for r in 0..<rows {
-    for c in 0..<8 {
-        var filled = false
-        scan: for y in stride(from: r * CH, to: (r + 1) * CH, by: 3) {
-            for x in stride(from: c * CW, to: (c + 1) * CW, by: 3) where ptr[(y * W + x) * 4 + 3] > 8 { filled = true; break scan }
-        }
-        if c < required[r] && !filled { emptyCells.append("r\(r)c\(c)") }
-        if c >= required[r] && filled { dirtyUnused.append("r\(r)c\(c)") }
-    }
-}
-if !emptyCells.isEmpty { fail("empty required cells: \(emptyCells.joined(separator: ","))") }
-if !dirtyUnused.isEmpty { fail("unused cells are not transparent: \(dirtyUnused.joined(separator: ","))") }
-
-// MARK: write
-let petDir = (outRoot as NSString).appendingPathComponent(id)
-try? FileManager.default.createDirectory(atPath: petDir, withIntermediateDirectories: true)
 func writePNG(_ image: CGImage, _ path: String) {
+    try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
     let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil)!
     CGImageDestinationAddImage(dest, image, nil)
     if !CGImageDestinationFinalize(dest) { fail("cannot write \(path)") }
 }
+
+/// The sheet (or one row) on a checkerboard with the cell grid, so halos, holes and clipping are visible.
+func checkerSheet(_ image: CGImage, rows: Int, scale: Double) -> CGImage {
+    let cw = Int(Double(image.width) * scale), chh = Int(Double(image.height) * scale)
+    let c = newCanvas(cw, chh)
+    for y in stride(from: 0, to: chh, by: 12) { for x in stride(from: 0, to: cw, by: 12) {
+        c.setFillColor(((x + y) / 12) % 2 == 0 ? CGColor(gray: 0.86, alpha: 1) : CGColor(gray: 0.72, alpha: 1))
+        c.fill(CGRect(x: x, y: y, width: 12, height: 12)) } }
+    c.draw(image, in: CGRect(x: 0, y: 0, width: cw, height: chh))
+    c.setStrokeColor(CGColor(red: 0.2, green: 0.4, blue: 1, alpha: 0.5)); c.setLineWidth(1)
+    for r in 0...rows { c.move(to: CGPoint(x: 0, y: Double(r * CH) * scale)); c.addLine(to: CGPoint(x: Double(cw), y: Double(r * CH) * scale)) }
+    for col in 0...8 { c.move(to: CGPoint(x: Double(col * CW) * scale, y: 0)); c.addLine(to: CGPoint(x: Double(col * CW) * scale, y: Double(chh))) }
+    c.strokePath()
+    return c.makeImage()!
+}
+
+// MARK: check one strip
+// `--check <state>` reads a single strip right after it is generated: it reports what pet-pack found and
+// writes <qa>/rows/<state>.png, the row exactly as it will appear in the sheet. Nothing is installed.
+if let state = args["check"] {
+    guard let spec = SPECS.first(where: { $0.state == state }) else {
+        fail("--check: unknown state \(state); use one of \(SPECS.map { $0.state }.joined(separator: ", "))")
+    }
+    guard let p = prepare(spec) else { fail("\(state): no strip named \(state).png/.jpg/.webp in \(stripsDir)") }
+    let row = newCanvas(CW * 8, CH)
+    draw(p, row: 0, scale: scaleFor([p]), into: row, height: CH)
+    report = ["ok": true, "state": state, "found": foundCounts[state] ?? 0, "frames": p.poses.count, "required": spec.frames,
+              "chroma": keysUsed[state] ?? "none"]
+    if let qa = qaDir {
+        let path = (qa as NSString).appendingPathComponent("rows/\(state).png")
+        writePNG(checkerSheet(row.makeImage()!, rows: 1, scale: 0.5), path)
+        report["preview"] = path
+    }
+    emit(0)
+}
+
+// MARK: assemble the sheet
+let hasLook = findFile("look-a") != nil && findFile("look-b") != nil
+let rows = hasLook ? 11 : 9
+let W = CW * 8, H = CH * rows
+let sheet = newCanvas(W, H)
+for (row, idx) in [0, 1, 2, 3, 4, 5, 6, 7, 8].enumerated() {
+    let spec = SPECS[idx]
+    let mirror = spec.state == "running-left" && findFile("running-left") == nil
+    guard let p = prepare(spec, mirrorFrom: mirror ? SPECS[1] : nil) else {
+        warnings.append("\(spec.state): no strip; row left empty"); frameCounts[spec.state] = 0; continue
+    }
+    draw(p, row: row, scale: scaleFor([p]), into: sheet, height: H)
+}
+if hasLook, let a = prepare(SPECS[9]), let b = prepare(SPECS[10]) {
+    let shared = scaleFor([a, b])
+    draw(a, row: 9, scale: shared, into: sheet, height: H)
+    draw(b, row: 10, scale: shared, into: sheet, height: H)
+}
+
+// MARK: validate
+guard let final = sheet.makeImage(), let data = final.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { fail("cannot read back sheet") }
+let required = [6, 8, 8, 4, 5, 8, 6, 6, 6, 8, 8]
+func alpha(_ x: Int, _ y: Int) -> UInt8 { ptr[(y * W + x) * 4 + 3] } // y from the top
+/// Visible bounds of one cell, in cell coordinates from the top-left.
+func cellBounds(_ r: Int, _ c: Int) -> (x0: Int, x1: Int, y0: Int, y1: Int)? {
+    var b = (x0: Int.max, x1: -1, y0: Int.max, y1: -1)
+    for y in 0..<CH { for x in 0..<CW where alpha(c * CW + x, r * CH + y) > 24 {
+        b.x0 = min(b.x0, x); b.x1 = max(b.x1, x); b.y0 = min(b.y0, y); b.y1 = max(b.y1, y) } }
+    return b.x1 < 0 ? nil : b
+}
+var emptyCells: [String] = [], dirtyUnused: [String] = [], edgeCells: [String] = []
+var bounds = [[(x0: Int, x1: Int, y0: Int, y1: Int)?]](repeating: [], count: rows)
+for r in 0..<rows {
+    for c in 0..<8 {
+        let b = cellBounds(r, c)
+        bounds[r].append(b)
+        if c < required[r] && b == nil { emptyCells.append("r\(r)c\(c)") }
+        if c >= required[r] && b != nil { dirtyUnused.append("r\(r)c\(c)") }
+        if let b, b.x0 <= 1 || b.x1 >= CW - 2 || b.y0 <= 1 { edgeCells.append("r\(r)c\(c)") }
+    }
+}
+if !emptyCells.isEmpty { fail("empty required cells: \(emptyCells.joined(separator: ","))") }
+if !dirtyUnused.isEmpty { fail("unused cells are not transparent: \(dirtyUnused.joined(separator: ","))") }
+if !edgeCells.isEmpty { warnings.append("poses touch their cell edge and may be clipped: \(edgeCells.joined(separator: ","))") }
+
+// A jump must visibly leave the ground. Measured on the body's vertical centre of mass rather than its
+// lowest pixel, so a dangling tail or stretched leg cannot hide the lift.
+func centroidY(_ r: Int, _ c: Int) -> Double? {
+    var sum = 0.0, wsum = 0.0
+    for y in stride(from: 0, to: CH, by: 2) { for x in stride(from: 0, to: CW, by: 2) {
+        let a = Double(alpha(c * CW + x, r * CH + y)); sum += a * Double(y); wsum += a } }
+    return wsum > 0 ? sum / wsum : nil
+}
+let idleBase = bounds[0].compactMap { $0?.y1 }.max() ?? CH
+let idleCentroids = (0..<6).compactMap { centroidY(0, $0) }.sorted()
+let jumpPeak = (0..<5).compactMap { centroidY(4, $0) }.min() ?? idleCentroids[idleCentroids.count / 2]
+let jumpLift = Int(idleCentroids[idleCentroids.count / 2] - jumpPeak)
+if Double(jumpLift) < Double(CH) * 0.035 {
+    fail("jumping: the pet never leaves the ground (peak \(jumpLift)px above idle). Regenerate jumping with a clear mid-air peak")
+}
+// Look cells should keep the idle size and ground line; they only change the gaze.
+var lookDrift: [String] = []
+if hasLook {
+    let idleHeights = bounds[0].compactMap { $0.map { Double($0.y1 - $0.y0) } }.sorted()
+    let idleH = idleHeights[idleHeights.count / 2]
+    for r in 9...10 { for c in 0..<8 { if let b = bounds[r][c] {
+        let ratio = Double(b.y1 - b.y0) / idleH
+        if ratio < 0.8 || ratio > 1.2 || abs(b.y1 - idleBase) > CH / 16 { lookDrift.append("r\(r)c\(c)") }
+    } } }
+    if !lookDrift.isEmpty { warnings.append("look cells differ from idle in size or ground line: \(lookDrift.joined(separator: ","))") }
+}
+
+// MARK: write
+let petDir = (outRoot as NSString).appendingPathComponent(id)
+try? FileManager.default.createDirectory(atPath: petDir, withIntermediateDirectories: true)
 let sheetPath = (petDir as NSString).appendingPathComponent("spritesheet.png")
 writePNG(final, sheetPath)
 let manifest: [String: Any] = ["id": id, "displayName": name, "description": petDescription,
@@ -504,30 +606,86 @@ let manifest: [String: Any] = ["id": id, "displayName": name, "description": pet
 try! JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
     .write(to: URL(fileURLWithPath: (petDir as NSString).appendingPathComponent("pet.json")))
 
-if let qa = qaDir {
-    // Contact sheet on a checkerboard so halos and holes are visible.
-    try? FileManager.default.createDirectory(atPath: qa, withIntermediateDirectories: true)
-    let scale = 0.5
-    let cw = Int(Double(W) * scale), chh = Int(Double(H) * scale)
-    let c = CGContext(data: nil, width: cw, height: chh, bitsPerComponent: 8, bytesPerRow: cw * 4, space: space,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    for y in stride(from: 0, to: chh, by: 12) { for x in stride(from: 0, to: cw, by: 12) {
-        c.setFillColor(((x + y) / 12) % 2 == 0 ? CGColor(gray: 0.86, alpha: 1) : CGColor(gray: 0.72, alpha: 1))
-        c.fill(CGRect(x: x, y: y, width: 12, height: 12)) } }
-    c.interpolationQuality = .high
-    c.draw(final, in: CGRect(x: 0, y: 0, width: cw, height: chh))
-    c.setStrokeColor(CGColor(red: 0.2, green: 0.4, blue: 1, alpha: 0.5)); c.setLineWidth(1)
-    for r in 0...rows { c.move(to: CGPoint(x: 0, y: Double(r * CH) * scale)); c.addLine(to: CGPoint(x: Double(cw), y: Double(r * CH) * scale)) }
-    for col in 0...8 { c.move(to: CGPoint(x: Double(col * CW) * scale, y: 0)); c.addLine(to: CGPoint(x: Double(col * CW) * scale, y: Double(chh))) }
-    c.strokePath()
-    writePNG(c.makeImage()!, (qa as NSString).appendingPathComponent("contact.png"))
-}
-
 report = ["ok": true, "id": id, "dir": petDir, "spritesheet": sheetPath, "size": "\(W)x\(H)", "cell": "\(CW)x\(CH)",
-          "spriteVersionNumber": hasLook ? 2 : 1, "frames": frameCounts, "chroma": keysUsed]
-if let qa = qaDir { report["contact"] = (qa as NSString).appendingPathComponent("contact.png") }
+          "spriteVersionNumber": hasLook ? 2 : 1, "frames": frameCounts, "found": foundCounts, "chroma": keysUsed,
+          "checks": ["jumpLiftPx": jumpLift, "edgeCells": edgeCells, "lookDrift": lookDrift]]
+
+// MARK: QA sheets and previews
 if let qa = qaDir {
+    let qaPath = { (name: String) in (qa as NSString).appendingPathComponent(name) }
+    writePNG(checkerSheet(final, rows: rows, scale: 0.5), qaPath("contact.png"))
+    var outputs: [String: Any] = ["contact": qaPath("contact.png")]
+
+    /// One cell of the final sheet, scaled to a 192-pixel-wide preview on a light background.
+    let pw = 192, ph = 208
+    func cell(_ r: Int, _ c: Int, background: CGColor? = CGColor(gray: 0.96, alpha: 1)) -> CGImage {
+        let ctx = newCanvas(pw, ph)
+        if let background { ctx.setFillColor(background); ctx.fill(CGRect(x: 0, y: 0, width: pw, height: ph)) }
+        let crop = final.cropping(to: CGRect(x: c * CW, y: r * CH, width: CW, height: CH))!
+        ctx.draw(crop, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+        return ctx.makeImage()!
+    }
+    func writeGIF(_ frames: [(CGImage, Int)], _ path: String) {
+        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        guard let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "com.compuserve.gif" as CFString, frames.count, nil) else { return }
+        CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        for (img, ms) in frames {
+            CGImageDestinationAddImage(dest, img, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: Double(ms) / 1000]] as CFDictionary)
+        }
+        if !CGImageDestinationFinalize(dest) { warnings.append("could not write \(path)") }
+    }
+    // Playback timings per row (ms), the same as the app's renderer.
+    let timings: [[Int]] = [
+        [280, 110, 110, 140, 140, 320], [120, 120, 120, 120, 120, 120, 120, 220], [120, 120, 120, 120, 120, 120, 120, 220],
+        [140, 140, 140, 280], [140, 140, 140, 140, 280], [140, 140, 140, 140, 140, 140, 140, 240],
+        [150, 150, 150, 150, 150, 260], [120, 120, 120, 120, 120, 220], [150, 150, 150, 150, 150, 280],
+    ]
+    func rowFrames(_ r: Int) -> [(CGImage, Int)] { (0..<required[r]).map { (cell(r, $0), timings[r][$0]) } }
+    var previews: [String] = []
+    var all: [(CGImage, Int)] = []
+    for r in 0..<9 {
+        let path = qaPath("previews/\(SPECS[r].state).gif")
+        writeGIF(rowFrames(r), path); previews.append(path)
+        all += rowFrames(r) + rowFrames(r)
+    }
+    writeGIF(all, qaPath("previews/all-states.gif")); previews.append(qaPath("previews/all-states.gif"))
+    writeGIF(rowFrames(0) + rowFrames(4) + rowFrames(0), qaPath("previews/idle-jump-idle.gif"))
+    previews.append(qaPath("previews/idle-jump-idle.gif"))
+
+    if hasLook {
+        let looks = (0..<16).map { cell(9 + $0 / 8, $0 % 8) }
+        writeGIF(looks.map { ($0, 220) }, qaPath("previews/look-loop.gif")); previews.append(qaPath("previews/look-loop.gif"))
+        // Labelled direction sheet: the idle frame as neutral, then all sixteen looks with their expected
+        // direction, laid out on a clock so a wrong quadrant stands out.
+        let names = ["up", "up-right", "up-right", "up-right", "right", "down-right", "down-right", "down-right",
+                     "down", "down-left", "down-left", "down-left", "left", "up-left", "up-left", "up-left"]
+        let side = 1100, center = Double(side) / 2, radius = 430.0
+        let ctx = newCanvas(side, side)
+        ctx.setFillColor(CGColor(gray: 0.98, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        let ns = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ns
+        func label(_ text: String, _ x: Double, _ y: Double, bold: Bool = false) {
+            let a: [NSAttributedString.Key: Any] = [.font: bold ? NSFont.boldSystemFont(ofSize: 15) : NSFont.systemFont(ofSize: 13),
+                                                    .foregroundColor: NSColor(white: 0.15, alpha: 1)]
+            let s = text as NSString, size = s.size(withAttributes: a)
+            s.draw(at: NSPoint(x: x - size.width / 2, y: y), withAttributes: a)
+        }
+        let cw = 110.0, chh = 119.0
+        ctx.draw(cell(0, 0, background: nil), in: CGRect(x: center - cw / 2, y: center - chh / 2, width: cw, height: chh))
+        label("neutral (idle)", center, center - chh / 2 - 20, bold: true)
+        for i in 0..<16 {
+            let deg = Double(i) * 22.5, rad = deg * .pi / 180
+            let x = center + radius * sin(rad), y = center + radius * cos(rad) // 000 at the top, clockwise
+            ctx.draw(looks[i], in: CGRect(x: x - cw / 2, y: y - chh / 2, width: cw, height: chh))
+            label(String(format: deg.truncatingRemainder(dividingBy: 1) == 0 ? "%03.0f° %@" : "%05.1f° %@", deg, names[i]), x, y - chh / 2 - 18)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        writePNG(ctx.makeImage()!, qaPath("directions.png"))
+        outputs["directions"] = qaPath("directions.png")
+    }
+    outputs["previews"] = previews
+    report["qa"] = outputs
     let d = try! JSONSerialization.data(withJSONObject: report.merging(["warnings": warnings]) { a, _ in a }, options: [.prettyPrinted, .sortedKeys])
-    try? d.write(to: URL(fileURLWithPath: (qa as NSString).appendingPathComponent("report.json")))
+    try? d.write(to: URL(fileURLWithPath: qaPath("report.json")))
 }
 emit(0)

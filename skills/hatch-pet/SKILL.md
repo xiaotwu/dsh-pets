@@ -1,12 +1,17 @@
 ---
 name: hatch-pet
-description: Create a custom animated DeepSeek Harness pet (Codex Pets v2 compatible) from the user's description or reference images, by generating real artwork with the dsh-image-gen tools and assembling it with pet-pack.
-whenToUse: The user asks to create, hatch, design or redraw a pet / desktop companion for the Pets feature.
+description: Create, repair or re-check an animated DeepSeek Harness pet from a character idea, brand or reference images. Generates every frame with the dsh-image-gen tools, checks each row as it is made, assembles a v2 sprite sheet (9 animation states + 16 look directions) with pet-pack, shows the motion, and installs the pet into the Pets library.
+whenToUse: The user asks to create, hatch, design, redraw, fix or check a pet / desktop companion for the Pets feature. Not for real-world animals, a single standalone image, or pets of other apps and games; if the request could mean those, ask first.
 ---
 
 # Hatch a pet
 
-Make an original, consistent, readable animated pet and add it to the DeepSeek Harness pet library. The result is a Codex Pets v2 sprite sheet: 8 columns × 11 rows (9 animation states and 16 look directions).
+Make an original, consistent pet that reads clearly at about 130 pixels tall, animate it through every state, prove the motion to the user, and install it. The sprite sheet is the v2 layout: 8 columns × 11 rows, nine animation states and sixteen look directions.
+
+Pick the mode from the request:
+- **Create** (default): the whole workflow below.
+- **Repair** an existing created pet (for example "her wave looks wrong" or "make the jump higher"): reuse `{{CREATED_DIR}}/.work/<id>/`, regenerate only the affected strips (step 3 or 4), then repeat steps 5 and 6.
+- **Check only**: run step 5 on the existing strips and report; generate nothing and install nothing new.
 
 ## Where everything goes
 
@@ -14,141 +19,199 @@ This chat runs in the **Pets** workspace, `{{CREATED_DIR}}`. Writing anywhere in
 
 ```
 {{CREATED_DIR}}/
-├─ <id>/                     the finished pet, written only by pet-pack
+├─ <id>/                       the installed pet, written only by pet-pack
 │  ├─ pet.json
 │  └─ spritesheet.png
-├─ .work/<id>/               everything else for this pet
-│  ├─ brief.md               the brief from step 1
-│  ├─ refs/                  reference images the user attached (only if any)
-│  ├─ raw/                   every image the tools produced for this pet, kept as generated
-│  ├─ base.<ext>             the accepted canonical base
-│  ├─ strips/<state>.<ext>   one accepted strip per state (names in the tables below)
-│  └─ qa/                    contact.png and report.json, written by pet-pack
-└─ dsh-image-gen/            where the image tools save each result first; leave it empty when you finish
+├─ .work/<id>/                 everything else for this pet
+│  ├─ brief.md                 step 1
+│  ├─ refs/ref-<n>.<ext>       reference images from the user, if any
+│  ├─ raw/<NN>-<what>.<ext>    every generated image, as generated, numbered in call order
+│  ├─ base.<ext>               the accepted canonical base
+│  ├─ strips/<state>.<ext>     one accepted strip per state (state names below)
+│  └─ qa/                      written by pet-pack (rows/, contact.png, directions.png, previews/, report.json)
+│                              plus direction-review.md from step 5
+└─ dsh-image-gen/              where the image tools save each result first; empty again when you finish
 ```
 
-- `<id>`: lowercase ASCII letters, digits and hyphens, from the pet's name (for example `marmalade` or `space-otter`). It must not already exist as `{{CREATED_DIR}}/<id>` or `{{CREATED_DIR}}/.work/<id>`; if it does, add `-2`, `-3` and so on.
-- `<ext>`: keep the extension of the file the tool saved (`.png`, `.jpg` or `.webp`). Never convert or re-encode an image.
-- Create the folders with `mkdir -p` before the first image.
+- `<id>`: lowercase ASCII letters, digits and hyphens, derived from the name (`marmalade`, `space-otter`). It must not exist yet as `{{CREATED_DIR}}/<id>` or `.work/<id>`; otherwise append `-2`, `-3`, ….
+- `<ext>`: the extension of the file the tool saved (`.png`, `.jpg` or `.webp`). Never convert, resize or re-encode an image.
+- Run `mkdir -p` for `raw/` and `strips/` before the first image.
 
-**Filing every image.** Each `generate_image` / `edit_image` result has `savedTo`, the absolute path of the saved file (in `{{CREATED_DIR}}/dsh-image-gen/`). Right after each call:
-1. Move it into `raw/`, numbered in call order: `mv "<savedTo>" "{{CREATED_DIR}}/.work/<id>/raw/<NN>-<what>.<ext>"`, for example `01-base.png`, `02-idle.png`, `03-idle.png`.
-2. If you accept it, copy that raw file to its place: `base.<ext>` or `strips/<state>.<ext>`. Replace an earlier accepted file of the same name (delete the old one first if its extension differs).
+**File every image immediately.** Each `generate_image` / `edit_image` result carries `savedTo`, the absolute path of the saved file in `{{CREATED_DIR}}/dsh-image-gen/`. Right after each call:
+1. `mv "<savedTo>" "{{CREATED_DIR}}/.work/<id>/raw/<NN>-<what>.<ext>"`, where `<NN>` continues the two-digit count (`01-base.png`, `02-idle.png`, `03-idle.png`, `04-running-right.png`, …).
+2. If you accept the image, `cp` that raw file to `base.<ext>` or `strips/<state>.<ext>`, after deleting any earlier accepted file of that name with another extension.
 
-If a result has no `savedTo`, the image was not saved to the workspace. Stop and ask the user to turn on saving to the workspace in the **dsh-image-gen** plugin settings.
+If a result has no `savedTo`, the tool did not save it to the workspace. Stop and ask the user to turn on saving to the workspace in the **dsh-image-gen** plugin settings.
 
 ## Hard rules
 
-- Every visual comes from the image tools: `generate_image` for the base, `edit_image` for every strip.
-  - Never draw the pet with SVG, HTML/canvas, Python/Node drawing code or any other procedural method.
-  - Never fake, copy or reuse one strip as another.
-  - If `generate_image` / `edit_image` are not available, stop. Tell the user to enable the **dsh-image-gen** plugin and log in to an image provider on its plugin page, then retry.
-- Provider: omit `provider` so the saved default is used.
-  - If a call fails because no default provider is configured, retry once with the subscription the user logged in to on the dsh-image-gen page (`chatgpt-sub`, `google-sub` or `grok-sub`), and keep it for every later call.
-  - If a provider reports an exhausted quota or rate limit (HTTP 429), do not retry it in this run. Tell the user which provider ran out and ask whether to switch to another provider they have set up.
+- **Every visual comes from the image tools.** Use `generate_image` only for the base and `edit_image` for every other image.
+  - Never draw, trace or patch the pet with SVG, HTML/canvas, Python/Node or any other code.
+  - Never reuse, copy, flip or recolour one strip to stand in for another. The only exception is `running-left`, which pet-pack mirrors from `running-right` (step 3).
+- **Never process pixels yourself.** Do not cut, slice, re-space, re-key, resize or composite images, and do not write image-analysis scripts. pet-pack handles extraction, keying, scaling, registration, assembly and validation. Your job is to judge what you see.
+- **Never ask for a whole sprite sheet** or for several states in one image. One strip per state.
+- **Tools and providers.** If `generate_image` / `edit_image` are missing, stop. Tell the user to enable the **dsh-image-gen** plugin and log in to a provider on its plugin page.
+  - Omit `provider` so the saved default is used.
+  - If no default is configured, retry once with the subscription the user logged in to (`chatgpt-sub`, `google-sub` or `grok-sub`) and keep it for the rest of the run.
+  - On an exhausted quota or rate limit (HTTP 429), do not retry that provider. Tell the user which one ran out and ask whether to switch.
   - Never read credential files.
-- Never edit, cut, slice, re-space or re-key a generated image, and never write image-processing code or inspect pixels with scripts. pet-pack does all of that.
-- Never ask for a whole sprite sheet in one image: generate one strip per state.
-- Keep the character original, or follow the identity the user supplied. No logos, text, UI, speech bubbles, scenery or watermarks.
+- **Originality.** Keep the character original, or follow the identity the user supplied. No logos, readable text, slogans, UI, speech bubbles, scenery or watermarks, unless the user supplied the mark and asked for it.
 
-## Steps
+## Checklist
 
-Keep a visible checklist with these four steps:
-1. Getting `<Name>` ready.
-2. Imagining the main look.
-3. Picturing the poses.
-4. Hatching.
+Show this checklist and keep it current. Mark a step done only when its output exists.
+1. **Getting `<Name>` ready**: `brief.md` written; references filed.
+2. **Imagining `<Name>`'s main look**: `base.<ext>` accepted.
+3. **Picturing `<Name>`'s poses**: all nine state strips and the look strips accepted, each checked with pet-pack.
+4. **Hatching `<Name>`**: the sheet passes, the user has seen the motion, and the pet is installed.
 
-### 1. Getting ready
+Budget about 2 minutes for step 1, 3 for step 2, 10 for the animation rows, 8 for the look rows and 5 for hatching. If you are far over, report progress and the blocker instead of cutting checks.
 
-Choose `<id>`, create `.work/<id>/raw/` and `.work/<id>/strips/`, and write `.work/<id>/brief.md` with:
-- **Name**: the display name, up to 60 characters;
-- **Description**: one sentence, up to 280 characters;
-- **Style**: chibi illustration, unless the user asked for another;
-- **Palette and signature features**: the colours and details that must stay the same in every image;
-- **Key**: `#FF00FF` (magenta), or `#00FF00` (green) when the pet itself is mostly pink, magenta or purple.
+## 1. Getting ready
 
-If the user attached reference images, they define the identity. Copy them into `.work/<id>/refs/` as `ref-1.<ext>`, `ref-2.<ext>` and so on.
+Keep the user's own words: idea, name, description, style, references and anything they want avoided. Fill the gaps yourself and ask only when a choice would change the character a lot.
 
-Ask the user only when the description leaves the identity genuinely open. Otherwise decide and carry on.
+Write `.work/<id>/brief.md`:
 
-### 2. Canonical base
+```markdown
+# <Name>
+- id: <id>
+- description: <one sentence, at most 280 characters>
+- style: <one preset, or the user's own style>
+- identity: <species/object, body shape, proportions, face and eye design>
+- palette: <3–6 named colours with hex values>
+- signature details: <markings, outfit, props; which side each is on>
+- key: <#FF00FF or #00FF00>
+- look mechanics: <filled in step 4>
+- avoid: <what must not appear>
+```
 
-- **Without reference images:** `generate_image` with `aspect_ratio: "1:1"`.
-- **With reference images:** `edit_image` with `source_paths` set to the files in `.work/<id>/refs/` and `aspect_ratio: "1:1"`.
+- **Name**: at most 60 characters. Infer it from an unambiguous idea or brand; otherwise pick a short, friendly one.
+- **Style presets**: `chibi` (default), `pixel`, `plush`, `clay`, `sticker`, `flat-vector`, `3d-toy`, `painterly`, `ink`, `brand-inspired`. Any style works if it stays readable at pet size.
+- **Key**: the background colour, which must not appear on the pet. Use `#FF00FF` magenta, or `#00FF00` green when the pet is mostly pink, magenta or purple. Never pick a key that matches a main colour of the pet.
+- **References**: when the user attached images, they define the identity. Copy them to `refs/ref-1.<ext>`, `refs/ref-2.<ext>`, ….
+
+**Brand requests.** When the user gives only a company or product name, research it briefly first, if a web tool is available:
+- read two to four official pages (product, about, press or brand guidelines);
+- add to the brief: audience and personality, palette, shapes and line quality, motifs, two or three mascot ideas, things to avoid, and the source links;
+- mark which cues you inferred.
+
+Use these cues as inspiration only. Never reproduce logos, wordmarks, slogans or screenshots. Without a web tool, ask the user for three or four visual cues instead.
+
+## 2. Canonical base
+
+- **No references:** `generate_image`, `aspect_ratio: "1:1"`.
+- **With references:** `edit_image`, `source_paths` = the files in `refs/`, `aspect_ratio: "1:1"`.
 
 Prompt:
 
-> Full-body character sprite of <Name>: <identity, palette, outfit, signature features>. <Style>, clean bold outlines, flat cel shading, readable at small size. One single front-facing standing pose, centered, whole body visible with margin, feet on the ground. Plain flat solid <Key> background filling the whole image, no gradient, no shadow, no ground, no text, no border.
+> Full-body character sprite of <Name>: <identity, palette with hex values, signature details>. <Style>, clean bold outlines, flat shading, large readable details, compact silhouette. One single front-facing standing pose, centered, whole body visible with margin, feet on the ground. Plain flat solid <key> background filling the whole image, no gradient, no shadow, no ground, no text, no border.
 
-Accept it as `base.<ext>` only if it shows exactly one full-body character in the brief's identity on a flat key-coloured background. Otherwise generate it again.
+Accept it only if all of these hold. Otherwise generate it again.
+- exactly one character, whole body visible, in the brief's identity and palette;
+- one compact silhouette whose face and details would still read at about 130 pixels tall;
+- a flat key-coloured background, with no shadow, text or border.
 
-### 3. Pose strips
+## 3. Animation rows
 
-For each state below, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<id>/base.<ext>"]` and the aspect ratio from the table. Prompt:
+Generate `idle` first, then `running-right`. They prove that the identity and gait hold before you spend time on the rest. Then the other states, in any order.
 
-> Sprite animation strip of this exact same character (same face, hair, outfit, colors, proportions, outline). EXACTLY <N> full-body poses side by side in ONE horizontal row, left to right in this order: <frames>. All poses the same size and scale, all feet on the same ground line, wide empty gaps between poses so they never touch or overlap. Plain flat solid <Key> background everywhere, no shadows, no motion lines, no text, no numbers, no borders.
+For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<id>/base.<ext>", <every file in refs/>]` and the aspect ratio from the table. Prompt:
 
-| state | N | aspect_ratio | frames |
-|---|---|---|---|
-| `idle` | 6 | `16:9` | relaxed standing; slight inhale; eyes half-closed blink; eyes closed blink; slight exhale; relaxed standing |
-| `running-right` | 8 | `21:9` | a trot cycle facing screen-RIGHT, alternating legs: contact, down, pass, up, contact (other leg), down, pass, up |
-| `waving` | 4 | `16:9` | arm starting to rise; hand raised high waving; hand tilted the other way; arm lowering, smiling |
-| `jumping` | 5 | `16:9` | crouch to anticipate; launching upward; highest point mid-air (clearly above the ground line); falling; landing crouch |
-| `failed` | 8 | `21:9` | startled; shocked wide eyes; flinch; stumble; slump sadly; droopy sigh; small sniff; dejected pose |
-| `waiting` | 6 | `16:9` | expectant head tilt asking a question, hands together; lean forward; head tilt the other way; gentle bounce; look up hopefully; head tilt again |
-| `running` | 6 | `16:9` | focused working in place (typing or thinking hard, NOT running): concentrating; typing; thinking with a hand to the chin; typing fast; small nod; determined |
-| `review` | 6 | `16:9` | inspecting finished work in place: leaning in; examining closely; small approving nod; satisfied smile; thumbs-up or proud pose; content |
+> Sprite animation strip of this exact same character (same face, eyes, proportions, palette, outline, markings and props). EXACTLY <N> full-body poses side by side in ONE horizontal row, left to right in this order: <frames>. Same size and scale in every pose, all feet on one ground line, wide empty gaps between poses so they never touch. <state rule>. Plain flat solid <key> background everywhere, no shadows, no motion lines, no effects, no text, no numbers, no borders.
 
-- `running-left` is mirrored from `running-right` by pet-pack. Generate `running-left` (8 poses, facing screen-LEFT, `21:9`) only when mirroring would break the identity, for example a marking on one side or a prop held in one hand.
-- Look at each result before accepting it. Generate it again only if it shows a different character, a non-flat background, or poses that overlap so much that a body part of one pose covers another pose. Do **not** regenerate for two rows instead of one, a few poses too many or too few, or poses that merely touch: pet-pack handles those.
-- If the same strip fails twice, simplify its prompt (fewer, smaller poses; plainer frames) before the third try.
+| state | N | aspect | frames | state rule |
+|---|---|---|---|---|
+| `idle` | 6 | `16:9` | relaxed stand; slight inhale; half-closed blink; eyes closed; slight exhale; relaxed stand | calm and visibly alive: breathing, blinking, a small bob. No gestures, props or travel |
+| `running-right` | 8 | `21:9` | trot cycle: contact, down, passing, up, contact (other leg), down, passing, up | faces and moves toward screen-RIGHT, legs clearly alternating |
+| `waving` | 4 | `16:9` | arm rising; hand high; hand tilted the other way; arm lowering with a smile | the greeting is shown by the pose only, with no wave lines |
+| `jumping` | 5 | `16:9` | crouch; launch; peak clearly above the ground line; falling; landing crouch | the body itself rises and returns: no shadow, dust or impact marks |
+| `failed` | 8 | `21:9` | startled; shocked; flinch; stumble; slump; droopy sigh; small sniff; dejected | readable disappointment. Tears or a puff only if they touch the body |
+| `waiting` | 6 | `16:9` | head tilt with a questioning look; lean forward; tilt the other way; small bounce; hopeful look up; tilt again | clearly asking for an answer or approval, distinct from idle |
+| `running` | 6 | `16:9` | concentrating; working; thinking with a hand to the chin; working fast; small nod; determined | busy working in place, not running: no steps, raised knees or travel |
+| `review` | 6 | `16:9` | leaning in; looking closely; small approving nod; satisfied smile; proud pose; content | inspecting finished work through lean, eyes and head. No new props such as magnifiers, papers or screens |
 
-### 4. Look directions
+**Effects.** Prefer pose, expression and silhouette over effects. Never ask for speed lines, motion arcs, wave marks, afterimages, blur, dust, shadows, glow, sparkles, floating symbols or punctuation, or speech bubbles. An effect is allowed only when it explains the state, touches the body, and stays in the same pose (for example a tear on the cheek in `failed`).
 
-Two more strips the same way, 8 poses each, `aspect_ratio: "21:9"`. Every pose is the same standing pose; only the eyes and head turn toward the direction, and the body stays put.
+**`running-left`.** pet-pack mirrors `running-right` frame by frame, keeping the order, when no `running-left` strip exists. Generate `running-left` yourself (8 poses, facing screen-LEFT, `21:9`) only when mirroring would be wrong: a marking on one side, an asymmetric face, or a prop held in one hand.
 
-| state | N | frames |
-|---|---|---|
-| `look-a` | 8 | looking UP; up-right; up-right more; right-up; RIGHT; right-down; down-right; down-right more |
-| `look-b` | 8 | looking DOWN; down-left; down-left more; left-down; LEFT; left-up; up-left; up-left more |
+**Check each strip as soon as it is filed:**
 
-Together they cover 16 directions clockwise from straight up (0°) in 22.5° steps. The four cardinals (up, right, down, left) must be unmistakable.
+```bash
+"{{PET_PACK}}" --strips "{{CREATED_DIR}}/.work/<id>/strips" --check <state> --chroma "<key>" --qa "{{CREATED_DIR}}/.work/<id>/qa"
+```
 
-### 5. Hatch
+This writes `qa/rows/<state>.png`, the row exactly as it will appear in the sheet, and prints JSON with `found` (poses detected), `frames` (poses used) and `warnings`. Open the row image and accept the strip only if:
+- every frame shows the same character, with the same face, palette, markings and props on the same side;
+- the frames read as this state, in order, with the state rule met;
+- no frame is clipped, merged with a neighbour, or carries forbidden effects;
+- the size and ground line stay steady across the row (except the jump's lift).
 
-When `base` and all ten strips are accepted, run:
+Warnings such as `found 12 poses, used 8 evenly spaced`, `padded … by repeating frames` or `split 2 touching pose(s)` are normal: pet-pack handled them. Judge the row image, not the original image. `ok: false` means the strip cannot be read; its `error` says why.
+
+## 4. Look directions
+
+The two look rows make the pet's eyes and head follow the pointer around a full circle: 16 directions in 22.5° steps, clockwise from straight up. Before generating them, decide how this pet looks around and add it to the brief under `look mechanics`:
+- what stays anchored (usually the feet and body);
+- what leads the gaze (eyes, then the head);
+- what follows (ears, hair, antennae, props);
+- what gets hidden as the head turns.
+
+Turn real eyes as whole eyes, with whites, irises, lids and highlights moving together. Never slide a pupil over a fixed eye or swap in different eyes. Eyeless pets aim with their natural pointing feature (nose, beak, lamp, tip). Do not rotate or skew the whole sprite.
+
+**4a. Cardinal anchors.** One `edit_image` call, references = base + refs, `aspect_ratio: "16:9"`. The prompt asks for EXACTLY 4 poses of the same standing pose, looking: straight UP; to screen-RIGHT; straight DOWN; to screen-LEFT. Directions are always the viewer's, never the character's own left and right. File the accepted result as `strips/look-cardinals.<ext>`. It is a reference only, and pet-pack ignores it. Each cardinal must be unmistakable at small size: pupils and nose clearly off the head's centre toward that side. Regenerate until all four are.
+
+**4b. `look-a`.** `edit_image`, references = base + `look-cardinals` + refs, `aspect_ratio: "21:9"`. The prompt asks for EXACTLY 8 poses, one smooth family turning clockwise: looking UP; up and slightly right; up-right; right and slightly up; RIGHT; right and slightly down; down-right; down and slightly right. Then check it with `--check look-a`.
+
+**4c. `look-b`.** Generate it only after `look-a` passes. References = base + `look-cardinals` + `look-a` + refs, so the two rows match. The prompt asks for EXACTLY 8 poses, continuing clockwise: looking DOWN; down and slightly left; down-left; left and slightly down; LEFT; left and slightly up; up-left; up and slightly left. Then check it with `--check look-b`.
+
+Body, size and ground line stay the same as idle in every look pose; only the gaze moves. If any direction in a row is wrong, regenerate that **whole row** with stronger wording. Never mix poses from different generations in one row.
+
+## 5. Hatch, review and show
+
+Run pet-pack once all strips are accepted (`look-cardinals` is ignored):
 
 ```bash
 "{{PET_PACK}}" --strips "{{CREATED_DIR}}/.work/<id>/strips" --id <id> --name "<Name>" \
-  --description "<Description>" --out "{{CREATED_DIR}}" --qa "{{CREATED_DIR}}/.work/<id>/qa" --chroma "<Key>"
+  --description "<description>" --out "{{CREATED_DIR}}" --qa "{{CREATED_DIR}}/.work/<id>/qa" --chroma "<key>"
 ```
 
-Quote every value, `--chroma "#FF00FF"` included: unquoted, the shell reads `#FF00FF` as a comment.
+Quote every value. Unquoted, the shell treats `#FF00FF` as a comment.
 
-pet-pack prints one JSON object.
-- It keys out the background and ground shadows and cleans the edges.
-- It finds every pose, including strips drawn as two rows, and splits poses that touch.
-- When a strip has more poses than its row needs, it uses evenly spaced ones; when it has one or two too few, it repeats frames.
-- It scales each strip once and puts every pose on a shared baseline, keeping the jump's lift.
-- It mirrors `running-left`.
-- It writes `{{CREATED_DIR}}/<id>/spritesheet.png` and `pet.json`, plus `qa/contact.png` and `qa/report.json`.
+**The JSON report:**
+- `"ok": true`: the sheet passed the structural gates and is installed at `{{CREATED_DIR}}/<id>/`.
+  - `checks.jumpLiftPx`: how far the jump rises above idle.
+  - `checks.edgeCells`: poses touching their cell edge, which may be clipped.
+  - `checks.lookDrift`: look cells whose size or ground line differs from idle.
+  - Treat a non-empty `edgeCells` or `lookDrift` as a problem to inspect, not to ignore.
+- `"ok": false`: `error` names the failure, for example an empty cell or a jump that never leaves the ground. Fix the source strip and run again. Never edit the sheet.
 
-Read the result:
-- `"ok": true`: the pet is installed. `warnings` lists what pet-pack adjusted (for example `found 12 poses, used 8 evenly spaced` or `split 2 touching pose(s)`). These are expected and need no action.
-- `"ok": false`: `error` names the strip and the problem. Regenerate only that strip, then run pet-pack again.
+**Review the result** by opening each file (in `qa/`):
+- `contact.png`, every row on a checkerboard: same character everywhere; no key-coloured fringe or smudge; nothing clipped; row 2 faces right and row 3 faces left; row 5 leaves the ground.
+- `directions.png`, the 16 look cells on a clock around the idle pose: each cell must look toward its label.
 
-Open `.work/<id>/qa/contact.png` and check:
-- the same character in every cell;
-- no key-coloured fringe or smudges;
-- no clipped heads, feet or tails;
-- rows 2 and 3 face right and left;
-- the jump (row 5) visibly leaves the ground.
+Write `qa/direction-review.md`, a table with one line per direction: `degrees | expected | observed (where the pupils, nose and head point) | pass / warning / fail`.
+- **Fail**, then regenerate the containing look row and hatch again:
+  - a cardinal (000, 090, 180, 270) that is wrong or ambiguous;
+  - any cell pointing into the wrong quadrant;
+  - two neighbours that reverse direction, including across 157.5→180 and 337.5→000;
+  - a pose that changes identity, loses a prop, or jumps in size.
+- **Warning**, allowed if the loop still reads clockwise: an in-between pose that looks almost like its neighbour.
 
-If a row fails the check, regenerate that strip and run pet-pack again.
+**Show the motion** before calling it done. A still image does not prove the animation. Show the user:
+- `contact.png`;
+- `previews/idle-jump-idle.gif`;
+- `previews/all-states.gif`;
+- `previews/look-loop.gif`.
 
-### 6. Finish
+Ask whether they want changes. Apply feedback to the affected strips only (back to step 3 or 4), then hatch and review again.
 
-1. Check that `{{CREATED_DIR}}/dsh-image-gen/` holds no file from this run (everything was moved to `raw/`).
-2. Tell the user, in their language, that `<Name>` is ready. It already appears in **Settings → Pets**, labelled **Created**; they select it there.
-3. Mention that `{{CREATED_DIR}}/<id>/` is a complete Codex pet folder. They can copy it to `~/.codex/pets/`; for Codex's 1536-pixel-wide format, run pet-pack again with `--cell 192` and a different `--out` folder.
+**Repairing.** Name the root cause before acting: identity, state meaning, a background that did not key cleanly, a clipped or merged pose, scale or baseline, or look direction.
+- Regenerate only the strip that is actually wrong, and keep every strip that passed.
+- If the same failure happens twice, change approach: simplify the pose or prop, state the direction or limb more explicitly, or use fewer, larger poses. Do not keep rewording the same prompt.
+
+## 6. Finish
+
+1. `{{CREATED_DIR}}/dsh-image-gen/` holds no file from this run; everything is in `raw/`.
+2. Tell the user, in their language, that `<Name>` is installed. It appears in **Settings → Pets** with the label **Created**; selecting it there makes it the active pet.
+3. Mention that `{{CREATED_DIR}}/<id>/` is a complete Codex Pets folder. It can be copied into `~/.codex/pets/`. For the 1536-pixel-wide sheet, run pet-pack again with `--cell 192` and another `--out` folder.

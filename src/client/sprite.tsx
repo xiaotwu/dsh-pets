@@ -1,8 +1,8 @@
-/** Crisp canvas renderer for Codex-layout sprite sheets (any cell size, HiDPI aware). */
+/** Crisp canvas renderer for pet sprite sheets (any cell size, HiDPI aware). */
 import { useEffect, useRef, useState } from 'react'
 import { api, type PetRecord } from './api.ts'
 
-/** Codex row timings (ms per frame); the final frame of each row holds a little longer. */
+/** Row timings (ms per frame); the final frame of each row holds a little longer. */
 const ROWS: Record<string, { row: number; ms: number[] }> = {
   idle: { row: 0, ms: [280, 110, 110, 140, 140, 320] },
   'running-right': { row: 1, ms: [120, 120, 120, 120, 120, 120, 120, 220] },
@@ -36,7 +36,7 @@ function loadSheet(pet: PetRecord): Promise<HTMLImageElement> {
 
 export interface SpriteProps {
   pet: PetRecord
-  /** Animation state name (Codex rows). */
+  /** Animation state name (sheet rows). */
   animation?: string
   /** Rendered height in CSS pixels. */
   height: number
@@ -102,7 +102,7 @@ export function PetSprite({ pet, animation = 'idle', height, look, className }: 
   return <canvas ref={ref} className={className} role="img" aria-label={pet.displayName} style={{ width, height, display: 'block' }} />
 }
 
-/** Codex status → animation row. */
+/** Pet status → animation row. */
 export function animationFor(status: string): string {
   return ({ running: 'running', 'needs-input': 'waiting', ready: 'review', blocked: 'failed' } as Record<string, string>)[status] ?? 'idle'
 }

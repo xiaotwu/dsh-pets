@@ -39,7 +39,7 @@ function installStyles(): Disposer {
   return () => { el.remove() }
 }
 
-/** Mirror Session status into the Codex pet states, prioritized needs-input > blocked > ready > running. */
+/** Mirror Session status into the pet's states, prioritized needs-input > blocked > ready > running. */
 function trackActivity(ctx: Ctx): Disposer {
   const order: ThreadStatus[] = ['needs-input', 'blocked', 'ready', 'running']
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -169,7 +169,7 @@ export function apply(ctx: Ctx): void {
   ctx.effect(() => listen(ctx), 'dsh-pets: mini events')
   void refresh()
 
-  // Create: install the hatch-pet skill, then open a clean chat (like Codex) where the user describes the pet.
+  // Create: install the hatch-pet skill, then open a clean chat where the user describes the pet.
   // The chat works inside the pet library itself, so Workspace Write permits installing the result.
   actions.createPet = async () => {
     const { petsDir } = await api.create()

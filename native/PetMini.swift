@@ -76,7 +76,7 @@ func statusColor(_ status: String) -> NSColor {
     }
 }
 
-// Codex sprite rows: 0 idle, 1 run right, 2 run left, 3 wave, 4 jump, 5 failed, 6 waiting, 7 running, 8 review.
+// Sprite sheet rows: 0 idle, 1 run right, 2 run left, 3 wave, 4 jump, 5 failed, 6 waiting, 7 running, 8 review.
 let ROW_META: [String: (row: Int, durations: [Double])] = [
     "idle": (0, [360, 280, 280, 180, 280, 340]),
     "running-right": (1, [150, 150, 150, 150, 150, 150, 150, 150]),
