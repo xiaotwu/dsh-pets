@@ -301,7 +301,9 @@ func findPoses(_ b: Bitmap, file: String, allowSplit: Bool, need: Int) -> (poses
             let p = y * b.w + x
             guard let g = gs.first(where: { x >= groups[$0].x0 && x <= groups[$0].x1 }) else { continue }
             let gr = groups[g]
-            let nearCut = (gr.x0 != c.minX && x - gr.x0 < band) || (gr.x1 != c.maxX && gr.x1 - x < band)
+            // Never let the band swallow a whole piece: at most a fifth of the piece's width on each side.
+            let b = min(band, max(2, (gr.x1 - gr.x0 + 1) / 5))
+            let nearCut = (gr.x0 != c.minX && x - gr.x0 < b) || (gr.x1 != c.maxX && gr.x1 - x < b)
             if nearCut { owner[p] = -1 } else { owner[p] = g; assigned[p] = g; queue.append(p) }
         } }
         while head < queue.count {

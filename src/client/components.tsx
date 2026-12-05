@@ -157,6 +157,7 @@ export function PetsSection({ close }: { close?: () => void }) {
         <div className="dsh-pets-row-text">
           <div className="dsh-pets-row-title">{t.choose}</div>
           <div className="dsh-pets-row-desc">{t.libraryHint}</div>
+          {state.canCreate && <div className="dsh-pets-row-note">{t.createModeHint}</div>}
         </div>
         <div className="dsh-pets-row-control">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => { setImporting(true) }}>{t.import}</Button>

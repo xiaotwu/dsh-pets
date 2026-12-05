@@ -8,7 +8,7 @@ whenToUse: The user asks to create, hatch, design, redraw, fix or check a pet / 
 
 Make an original, consistent pet that reads clearly at about 130 pixels tall, animate it through every state, prove the motion to the user, and install it. The sprite sheet is the v2 layout: 8 columns × 11 rows, nine animation states and sixteen look directions.
 
-Run this in a **Standard mode** chat with **Workspace Write** permission and an image-capable model. New chats, including the one Create opens, start in Standard mode; keep it. Minimal mode cannot load this skill, and PTC mode routes every tool call through code, so the images never appear in the chat and are easy to skip checking.
+Run this in a **Standard mode** chat with **Workspace Write** permission and a strong image-capable model. New chats, including the one Create opens, start in Standard mode; keep it. Minimal mode cannot load this skill, and PTC mode routes every tool call through code, so the images never appear in the chat and are easy to skip checking.
 
 Pick the mode from the request:
 - **Create** (default): the whole workflow below.
@@ -85,6 +85,7 @@ Write `.work/<id>/brief.md`:
 - identity: <species/object, body shape, proportions, face and eye design>
 - palette: <3–6 named colours with hex values>
 - signature details: <markings, outfit, props; which side each is on>
+- identity lock: <6–10 short, concrete features that must appear in every image, e.g. "pointed elf ears", "white sleeveless high-collar dress with a cyan gem at the chest", "black ankle boots">
 - key: <#FF00FF or #00FF00>
 - look mechanics: <filled in step 4>
 - avoid: <what must not appear>
@@ -94,6 +95,13 @@ Write `.work/<id>/brief.md`:
 - **Style presets**: `chibi` (default), `pixel`, `plush`, `clay`, `sticker`, `flat-vector`, `3d-toy`, `painterly`, `ink`, `brand-inspired`. Any style works if it stays readable at pet size.
 - **Key**: the background colour, which must not appear on the pet. Use `#FF00FF` magenta, or `#00FF00` green when the pet is mostly pink, magenta or purple. Never pick a key that matches a main colour of the pet.
 - **References**: when the user attached images, they define the identity. Copy them to `refs/ref-1.<ext>`, `refs/ref-2.<ext>`, ….
+- **Identity lock**: the features that make this character recognisable, read off the reference (or the description) one by one: head (hair colour, length and shape, horns, ears, accessories), face (eye colour and shape), outfit top to bottom (neckline, sleeves, chest details, skirt or trousers, legwear), hands (gloves), feet (footwear), body extras (tail, wings). Write each as a short, concrete phrase. Every prompt from step 2 on repeats this list word for word.
+
+**Clean reference.** Illustrations made for other purposes, such as key art, posters, game splash art or screenshots, often show the character small, cropped, mid-action, or buried in effects and background, and image models then invent the details they cannot see. If the character fills less than about half the reference, is partly hidden, or is surrounded by effects, make a clean reference first:
+- `edit_image` with `source_paths` = the reference, `aspect_ratio: "2:3"`;
+- prompt: *"Redraw only <Name> from this image as a clean character reference: the same design in every detail (<identity lock>), full body, standing front view, arms relaxed, neutral expression, in the original art style, on a plain white background. Leave out the background, weapons, effects and every other character."*;
+- compare it with the original feature by feature. Accept it when every identity-lock feature matches, and regenerate it when something was invented or dropped;
+- file it as `refs/clean.<ext>`, then use it **first** in every later `source_paths`, with the original references after it. Correct the identity lock if the clean view reveals details you misread.
 
 **Brand requests.** When the user gives only a company or product name, research it briefly first, if a web tool is available:
 - read two to four official pages (product, about, press or brand guidelines);
@@ -105,14 +113,16 @@ Use these cues as inspiration only. Never reproduce logos, wordmarks, slogans or
 ## 2. Canonical base
 
 - **No references:** `generate_image`, `aspect_ratio: "1:1"`.
-- **With references:** `edit_image`, `source_paths` = the files in `refs/`, `aspect_ratio: "1:1"`.
+- **With references:** `edit_image`, `source_paths` = `refs/clean.<ext>` (if made) and the files in `refs/`, `aspect_ratio: "1:1"`.
 
 Prompt:
 
-> Full-body character sprite of <Name>: <identity, palette with hex values, signature details>. <Style>, clean bold outlines, flat shading, large readable details, compact silhouette. One single front-facing standing pose, centered, whole body visible with margin, feet on the ground. Plain flat solid <key> background filling the whole image, no gradient, no shadow, no ground, no text, no border.
+> Full-body character sprite of <Name>: <identity, palette with hex values, signature details>. Must keep exactly: <identity lock>. <Style>, clean bold outlines, flat shading, large readable details, compact silhouette. One single front-facing standing pose, centered, whole body visible with margin, feet on the ground. Plain flat solid <key> background filling the whole image, no gradient, no shadow, no ground, no text, no border.
 
 Accept it only if all of these hold. Otherwise generate it again.
 - exactly one character, whole body visible, in the brief's identity and palette;
+- every identity-lock feature is present and correct; nothing important is invented;
+- clean anatomy: two arms, two legs, five-fingered or mitten hands, a symmetric face, nothing melted or merged;
 - one compact silhouette whose face and details would still read at about 130 pixels tall;
 - a flat key-coloured background, with no shadow, text or border.
 
@@ -120,9 +130,9 @@ Accept it only if all of these hold. Otherwise generate it again.
 
 Generate `idle` first, then `running-right`. They prove that the identity and gait hold before you spend time on the rest. After both pass, the other six states are independent: you may generate them in parallel (at most three at a time) if your tools allow, but check and accept each one on its own.
 
-For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<id>/base.<ext>", <every file in refs/>]` and the aspect ratio from the table. Prompt:
+For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<id>/base.<ext>", <the accepted idle strip, once it exists>, <refs/clean.<ext> and the other refs>]` and the aspect ratio from the table. The base fixes the identity and the idle strip fixes size and proportions for every later row. Prompt:
 
-> Sprite animation strip of this exact same character (same face, eyes, proportions, palette, outline, markings and props). EXACTLY <N> full-body poses side by side in ONE horizontal row, left to right in this order: <frames>. Same size and scale in every pose, all feet on one ground line, wide empty gaps between poses so they never touch. <state rule>. Plain flat solid <key> background everywhere, no shadows, no motion lines, no effects, no text, no numbers, no borders.
+> Sprite animation strip of this exact same character as the first image (same face, eyes, proportions, palette, outline, markings and props). Must keep exactly: <identity lock>. EXACTLY <N> full-body poses side by side in ONE horizontal row, left to right in this order: <frames>. Consecutive poses change only a little, like neighbouring frames of one smooth animation; the body, head size and proportions stay identical in every pose, and only the limbs, head tilt and expression move. Same size and scale in every pose, all feet on one ground line, wide empty gaps between poses so they never touch. <state rule>. Plain flat solid <key> background everywhere, no shadows, no motion lines, no effects, no text, no numbers, no borders.
 
 | state | N | aspect | frames | state rule |
 |---|---|---|---|---|
@@ -146,7 +156,9 @@ For each state, call `edit_image` with `source_paths: ["{{CREATED_DIR}}/.work/<i
 ```
 
 This writes `qa/rows/<state>.png`, the row exactly as it will appear in the sheet, and prints JSON with `found` (poses detected), `frames` (poses used) and `warnings`. Open the row image and accept the strip only if:
-- every frame shows the same character, with the same face, palette, markings and props on the same side;
+- every frame shows the same character as the base, with the same face, palette, markings and props on the same side, and every identity-lock feature;
+- clean anatomy in every frame: no extra, missing, fused or twisted limbs, no broken hands, no melted face or hair;
+- the motion is smooth: neighbouring frames differ by a small, consistent step, and no frame jumps in size, proportions or style;
 - the frames read as this state, in order, with the state rule met;
 - no frame is clipped, merged with a neighbour, or carries forbidden effects;
 - the size and ground line stay steady across the row (except the jump's lift).
