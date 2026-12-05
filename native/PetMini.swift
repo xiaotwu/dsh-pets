@@ -396,6 +396,49 @@ final class CapsuleContent: NSView {
     }
 }
 
+/// A lighter version of the capsule's flowing light for the Quick Chat field: a slow blue spot running
+/// round the rim and a faint sheen. Decoration only; it never takes the mouse.
+@MainActor
+final class InputGlow: NSView {
+    var focused = false
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let g = NSGraphicsContext.current?.cgContext else { return }
+        let t = ProcessInfo.processInfo.systemUptime
+        let r = bounds.height / 2
+        let pill = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: r, cornerHeight: r, transform: nil)
+        let blue = NSColor(calibratedRed: 0.54, green: 0.66, blue: 1, alpha: 1)
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Sheen: a faint band sweeping across every 7 s.
+        if !still {
+            let cycle = (t + 1).truncatingRemainder(dividingBy: 7) / 7
+            if cycle > 0.62 {
+                let p = CGFloat((cycle - 0.62) / 0.38)
+                let w = bounds.width * 0.34
+                let x = -w + (bounds.width + 2 * w) * p
+                g.saveGState(); g.addPath(pill); g.clip()
+                if let grad = CGGradient(colorsSpace: nil, colors: [NSColor(white: 1, alpha: 0).cgColor, NSColor(white: 1, alpha: 0.08).cgColor, NSColor(white: 1, alpha: 0).cgColor] as CFArray, locations: [0, 0.5, 1]) {
+                    g.drawLinearGradient(grad, start: CGPoint(x: x, y: 0), end: CGPoint(x: x + w, y: bounds.height), options: [])
+                }
+                g.restoreGState()
+            }
+        }
+        // Rim: a faint blue edge with a soft spot travelling round it (once every 5 s).
+        g.saveGState()
+        g.addPath(pill); g.setLineWidth(1.2); g.replacePathWithStrokedPath(); g.clip()
+        g.setFillColor(blue.withAlphaComponent(focused ? 0.16 : 0.1).cgColor); g.fill(bounds)
+        if !still {
+            let angle = CGFloat((t * 2 * .pi / 5).truncatingRemainder(dividingBy: 2 * .pi))
+            let spot = CGPoint(x: bounds.midX + bounds.width / 2 * cos(angle), y: bounds.midY + bounds.height / 2 * sin(angle))
+            if let grad = CGGradient(colorsSpace: nil, colors: [blue.withAlphaComponent(focused ? 0.85 : 0.55).cgColor, blue.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
+                g.drawRadialGradient(grad, startCenter: spot, startRadius: 0, endCenter: spot, endRadius: 54, options: [])
+            }
+        }
+        g.restoreGState()
+    }
+}
+
 /// Expanded live card: title, timer, flowing progress bar, current action, recent steps, Open.
 @MainActor
 final class DetailContent: NSView {
@@ -545,6 +588,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     let chatCard = Card()
     let trayCard = Card()
     let field = NSTextField()
+    let chatGlow = InputGlow()
     var buttons: [String: NSButton] = [:]
     var badge = NSView()
 
@@ -746,6 +790,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
                     if chatOpen {
                         let r = place(chatCard, width - 16, 38)
                         field.frame = NSRect(x: 16, y: 9, width: r.width - 32, height: 20)
+                        chatGlow.frame = NSRect(origin: .zero, size: r.size)
                         y += 44
                     }
                 default:
@@ -845,6 +890,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         field.delegate = self
         field.target = self
         field.action = #selector(sendChat)
+        chatCard.addSubview(chatGlow)
         chatCard.addSubview(field)
     }
 
@@ -906,6 +952,7 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
             sprite.lookAngle = nil
         }
         sprite.needsDisplay = true
+        if chatOpen { chatGlow.focused = panel.isKeyWindow && panel.firstResponder is NSTextView; chatGlow.needsDisplay = true }
         if !capsule.isHidden { capsule.content.needsDisplay = true; capsule.animateGlow(time: ProcessInfo.processInfo.systemUptime) }
         if !detailCard.isHidden { detail.needsDisplay = true }
     }
