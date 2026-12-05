@@ -51,6 +51,14 @@ export const STYLES = `
 .dsh-pets-fit { display: flex; justify-content: center; pointer-events: auto; }
 /* Invisible bridge over the gap between the pet and its controls, so crossing it keeps the hover. */
 .dsh-pets-controls.show { position: relative; }
+/* ⌃ (34px + 2px gap) only extends the bar to the right: an equal left margin keeps ✎ and 🔔 where they were. */
+/* ⌃ sits outside the bar's layout as an attached glass button, so the bar never changes width and ✎ / 🔔
+   never move. It goes on the right, or on the left when the pet is close to the window's right edge. */
+.dsh-pets-controls .dsh-pets-collapse { position: absolute; top: -1px; left: calc(100% + 4px); width: 36px; height: calc(100% + 2px);
+  border-radius: 12px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.2); animation: dsh-pets-fade .16s ease-out; }
+.dsh-pets-controls .dsh-pets-collapse:hover { background: rgba(60,64,80,.86); }
+.dsh-pets-controls.left .dsh-pets-collapse { left: auto; right: calc(100% + 4px); }
 .dsh-pets-controls.show::after { content: ''; position: absolute; left: -12px; right: -12px; height: 14px; }
 .dsh-pets-stack.below .dsh-pets-controls.show::after { bottom: 100%; }
 .dsh-pets-stack.above .dsh-pets-controls.show::after { top: 100%; }

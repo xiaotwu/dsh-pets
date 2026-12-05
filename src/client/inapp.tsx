@@ -144,6 +144,8 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   const below = at.bottom > 240
   const animation = oneShot ?? animationFor(status)
   const showControls = !pet || hover || chat || tray
+  // ⌃ is attached to the right of the bar, or to the left when the pet is close to the window's right edge.
+  const extendLeft = at.right + petW / 2 < 92
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -209,7 +211,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
       )}
       <Centered className={`dsh-pets-stack ${below ? 'below' : 'above'}`}>
       {status !== 'idle' && !below && threads[0] && capsule}
-      <Fit><div className={`dsh-pets-controls${showControls ? ' show' : ''}`} role="toolbar" aria-label={t.title}>
+      <Fit><div className={`dsh-pets-controls${showControls ? ' show' : ''}${extendLeft ? ' left' : ''}`} role="toolbar" aria-label={t.title}>
         <button type="button" title={t.newChat} aria-pressed={chat}
           onClick={() => { setChat(v => !v); setTray(false); globalThis.setTimeout(() => inputRef.current?.focus(), 30) }}>
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -219,7 +221,7 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
           {status !== 'idle' && <span className={`dsh-pets-badge s-${status}`} />}
         </button>
         {(chat || tray) && (
-          <button type="button" title={t.collapse} onClick={() => { setChat(false); setTray(false) }}>
+          <button type="button" className="dsh-pets-collapse" title={t.collapse} onClick={() => { setChat(false); setTray(false) }}>
             <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         )}

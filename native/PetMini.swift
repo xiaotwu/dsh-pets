@@ -727,7 +727,19 @@ final class MiniController: NSObject, NSApplicationDelegate, NSWindowDelegate, N
                 switch item {
                 case "controls":
                     controls.isHidden = !controlsVisible
-                    if controlsVisible { _ = place(controls, barWidth, 34); y += 40 }
+                    if controlsVisible {
+                        // Centre the two-button bar; ⌃ only extends it to the right, so ✎ and 🔔 never move.
+                        // Near the right edge ⌃ goes on the left instead.
+                        let baseX = center - 92 / 2
+                        let extendLeft = expanded && baseX + barWidth > width - 4
+                        let x = min(max(extendLeft ? baseX - 40 : baseX, 4), width - barWidth - 4)
+                        controls.frame = NSRect(x: x, y: y, width: barWidth, height: 34)
+                        buttons["collapse"]?.frame.origin.x = extendLeft ? 8 : 88
+                        buttons["chat"]?.frame.origin.x = extendLeft ? 48 : 8
+                        buttons["tray"]?.frame.origin.x = extendLeft ? 88 : 48
+                        badge.frame.origin.x = (extendLeft ? 88 : 48) + 22
+                        y += 40
+                    }
                 case "chat":
                     chatCard.isHidden = !chatOpen
                     if chatOpen {
