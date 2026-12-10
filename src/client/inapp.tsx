@@ -277,3 +277,20 @@ export function AppPet({ actions }: { actions: AppPetActions }) {
   )
 }
 
+
+/** A dismissible message at the bottom of the window, e.g. a Pets chat that could not be opened. */
+export function Notice() {
+  const notice = useStore(s => s.notice)
+  useEffect(() => {
+    if (!notice) return
+    const id = globalThis.setTimeout(() => { set({ notice: undefined }) }, 10_000)
+    return () => { globalThis.clearTimeout(id) }
+  }, [notice])
+  if (!notice) return null
+  return (
+    <div className="dsh-pets-card-glass dsh-pets-notice" role="alert">
+      <span>{notice}</span>
+      <button type="button" aria-label={strings().dismiss} onClick={() => { set({ notice: undefined }) }}>×</button>
+    </div>
+  )
+}

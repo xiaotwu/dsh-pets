@@ -140,3 +140,19 @@ test('renders the spritesheet@2x copy when a pet folder has one', () => {
   assert.ok(pet.spritesheetPath.endsWith('spritesheet@2x.png'))
   assert.equal(pet.cellWidth, 384)
 })
+
+test('lists pets from the sheet header only and imports both sheets of an HD folder', () => {
+  const { lib, dir } = fixture()
+  const src = join(dir, 'linked-pets', 'blob')
+  cpSync(join(whale, 'spritesheet.png'), join(src, 'spritesheet@2x.png'))
+  const pet = lib.importFolder(src)
+  const folder = join(dir, 'data', 'imported', pet.id)
+  assert.ok(existsSync(join(folder, 'spritesheet.png')))
+  assert.ok(existsSync(join(folder, 'spritesheet@2x.png')))
+  assert.equal(JSON.parse(readFileSync(join(folder, 'pet.json'), 'utf8')).spritesheetPath, 'spritesheet.png')
+  assert.ok(pet.spritesheetPath.endsWith('spritesheet@2x.png'))
+})
+
+test('step labels follow the app language', () => {
+  assert.equal(describeTool('str_replace_editor', '{"path":"/x/auth.ts"}', 'zh-CN'), '编辑 auth.ts')
+})

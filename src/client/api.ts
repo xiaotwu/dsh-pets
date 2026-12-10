@@ -99,6 +99,8 @@ export const api = {
   reference: (data: Uint8Array, ext: string) => call<{ path: string }>(`reference?ext=${encodeURIComponent(ext)}`, {
     method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: data,
   }),
+  /** True for the one window that should act on an event every window receives. */
+  claim: async (seq: number) => (await post<{ claimed: boolean }>('claim', { seq })).claimed,
   events: (after: number, signal: AbortSignal) => call<{ seq: number; events: PetEvent[] }>(`events?after=${after}`, { signal }),
   spriteUrl: (pet: PetRecord) => `${url('sprite')}?key=${encodeURIComponent(pet.key)}&rev=${pet.revision}`,
 }

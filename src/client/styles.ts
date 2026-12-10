@@ -78,6 +78,9 @@ export const STYLES = `
   display: grid; place-items: center; cursor: pointer; }
 .dsh-pets-controls button:hover, .dsh-pets-controls button[aria-pressed="true"] { background: rgba(255,255,255,.14); }
 .dsh-pets-badge { position: absolute; top: 4px; right: 7px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(24,27,40,.9); }
+.dsh-pets-notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 61; width: auto !important; max-width: min(520px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; font-size: 13px; line-height: 1.4; border-radius: 18px; }
+.dsh-pets-notice button { flex: none; width: 24px; height: 24px; border: 0; border-radius: 999px; background: rgba(255,255,255,.12); color: inherit; cursor: pointer; font-size: 15px; line-height: 1; }
 .dsh-pets-card-glass { width: 264px; box-sizing: border-box; border-radius: 18px; color: #fff; animation: dsh-pets-fade .16s ease-out; }
 /* Capsule glass, shared by the capsule's look: translucent frosted fill, a top inner highlight, a thin light
    edge and a soft shadow. Single-line pieces are full pills; multi-line cards use 18px corners. */

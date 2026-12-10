@@ -24,6 +24,7 @@ function Row({ title, description, children }: { title: string; description?: st
 function PetCard({ pet, selected, onSelect }: { pet: PetRecord; selected: boolean; onSelect: () => void }) {
   const t = strings()
   const [hover, setHover] = useState(false)
+  const [dialog, setDialog] = useState<'rename' | 'remove'>()
   const source = { builtin: t.builtin, created: t.created, imported: t.imported, linked: t.linked }[pet.source]
   return (
     <div className={`dsh-pets-card${selected ? ' selected' : ''}`}
@@ -35,18 +36,59 @@ function PetCard({ pet, selected, onSelect }: { pet: PetRecord; selected: boolea
       </button>
       {pet.removable && (
         <div className="dsh-pets-card-actions">
-          <button type="button" title={t.rename} aria-label={t.rename} onClick={() => {
-            const name = globalThis.prompt(t.renamePrompt, pet.displayName)
-            if (name?.trim()) void run(() => api.rename(pet.key, name.trim()))
-          }}>
+          <button type="button" title={t.rename} aria-label={t.rename} onClick={() => { setDialog('rename') }}>
             <svg viewBox="0 0 24 24" width="13" height="13"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
           </button>
-          <button type="button" title={t.remove} aria-label={t.remove} onClick={() => { void run(() => api.remove(pet.key)) }}>
+          <button type="button" title={t.remove} aria-label={t.remove} onClick={() => { setDialog('remove') }}>
             <svg viewBox="0 0 24 24" width="13" height="13"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </div>
       )}
+      {dialog === 'rename' && <RenameDialog pet={pet} onClose={() => { setDialog(undefined) }} />}
+      {dialog === 'remove' && <RemoveDialog pet={pet} onClose={() => { setDialog(undefined) }} />}
     </div>
+  )
+}
+
+/** Rename an imported or created pet (window.prompt is not available in the app). */
+function RenameDialog({ pet, onClose }: { pet: PetRecord; onClose: () => void }) {
+  const t = strings()
+  const [name, setName] = useState(pet.displayName)
+  const save = () => {
+    const value = name.trim()
+    if (!value) return
+    onClose()
+    if (value !== pet.displayName) void run(() => api.rename(pet.key, value))
+  }
+  return (
+    <Modal open title={t.renameTitle(pet.displayName)} closeLabel={t.cancel} onClose={onClose}
+      footer={(
+        <>
+          <span className="dsh-pets-flex" />
+          <Button variant="outline" onClick={onClose}>{t.cancel}</Button>
+          <Button variant="primary" disabled={!name.trim()} onClick={save}>{t.save}</Button>
+        </>
+      )}>
+      <input className="dsh-pets-field" value={name} placeholder={t.renamePrompt} aria-label={t.renamePrompt} maxLength={60} data-modal-autofocus
+        onChange={(e) => { setName(e.target.value) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
+    </Modal>
+  )
+}
+
+/** Removing a pet asks first: a created pet takes its working files with it, for good. */
+function RemoveDialog({ pet, onClose }: { pet: PetRecord; onClose: () => void }) {
+  const t = strings()
+  return (
+    <Modal open title={t.removeTitle(pet.displayName)} description={pet.source === 'created' ? t.removeCreated : t.removeImported}
+      closeLabel={t.cancel} onClose={onClose}
+      footer={(
+        <>
+          <span className="dsh-pets-flex" />
+          <Button variant="outline" onClick={onClose} data-modal-autofocus>{t.cancel}</Button>
+          <Button variant="primary" onClick={() => { onClose(); void run(() => api.remove(pet.key)) }}>{t.remove}</Button>
+        </>
+      )} />
   )
 }
 

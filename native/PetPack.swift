@@ -87,8 +87,6 @@ guard !id.isEmpty else { fail("--id must contain letters or digits") }
 let name = args["name"] ?? id
 let petDescription = args["description"] ?? ""
 let outRoot = args["out"] ?? (NSHomeDirectory() + "/.dsh/pets/created")
-let CW = Int(args["cell"] ?? "384") == 192 ? 192 : 384
-let CH = CW * 208 / 192
 let qaDir = args["qa"]
 /// --from-sheet: an existing v1 or v2 sheet whose rows fill every state that has no strip (upgrading a
 /// 9-row pet to v2 needs only the look strips, while rows 0-8 stay exactly as approved).
@@ -102,6 +100,14 @@ let fromSheet: CGImage? = {
     }
     return img
 }()
+/// Cell size: --cell 192 or 384. Without --cell, an upgrade keeps the cell size of its --from-sheet
+/// (a standard 1536-wide sheet stays standard instead of being blown up), and a new pet is built in HD.
+let CW: Int = {
+    if let cell = args["cell"] { return Int(cell) == 192 ? 192 : 384 }
+    if let base = fromSheet, base.width / 8 <= 192 { return 192 }
+    return 384
+}()
+let CH = CW * 208 / 192
 
 // MARK: pixels
 struct Bitmap {

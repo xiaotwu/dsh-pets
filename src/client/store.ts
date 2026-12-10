@@ -10,9 +10,11 @@ export interface Snapshot {
   threads: Thread[]
   busy: boolean
   live: Record<string, LiveView>
+  /** A message for the user that has no other place to appear, e.g. a Pets chat that failed to open. */
+  notice: string | undefined
 }
 
-let snapshot: Snapshot = { state: undefined, error: undefined, threads: [], busy: false, live: {} }
+let snapshot: Snapshot = { state: undefined, error: undefined, threads: [], busy: false, live: {}, notice: undefined }
 const listeners = new Set<() => void>()
 
 export function set(patch: Partial<Snapshot>): void {

@@ -9,7 +9,7 @@
 import { api, type PetEvent, type ThreadStatus } from './api.ts'
 import { PetsSection } from './components.tsx'
 import { PetsIcon } from './icon.tsx'
-import { AppPet, requestQuickChat } from './inapp.tsx'
+import { AppPet, Notice, requestQuickChat } from './inapp.tsx'
 import { lang, strings } from './i18n.ts'
 import { STYLES } from './styles.ts'
 import { actions, get, refresh, set, type Thread } from './store.ts'
@@ -128,6 +128,21 @@ async function petChat(ctx: Ctx, petsDir: string): Promise<string> {
   return await ctx.sessions.create({ cwd: petsDir })
 }
 
+/**
+ * Run an event that must happen once (every open window receives it) in the window that claims it, and
+ * tell the user when it fails instead of failing silently.
+ */
+async function once(event: PetEvent, task: () => Promise<void>): Promise<void> {
+  try {
+    if (!(await api.claim(event.seq))) return
+    await task()
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    console.warn('[dsh-pets]', event.type, 'failed', error)
+    set({ notice: event.type === 'pet-chat' ? strings().petChatFailed(reason) : reason })
+  }
+}
+
 /** Long-poll Host events produced by the native Mini. */
 function listen(ctx: Ctx): Disposer {
   const controller = new AbortController()
@@ -135,12 +150,12 @@ function listen(ctx: Ctx): Disposer {
   const handle = (event: PetEvent) => {
     switch (event.type) {
       case 'open-thread': if (event.id) openThread(ctx, event.id); break
-      case 'new-chat': if (event.text) newChat(ctx, event.text).catch((error: unknown) => { console.warn('[dsh-pets] new chat failed', error) }); break
+      case 'new-chat': if (event.text) void once(event, () => newChat(ctx, event.text!)); break
       case 'focus-app': globalThis.focus?.(); break
       case 'quick-chat': globalThis.focus?.(); requestQuickChat(); break
       case 'settings': case 'library': void refresh(); break
       case 'activity': if (event.live) set({ live: event.live }); break
-      case 'pet-chat': if (event.prompt) startPetChat(ctx, event).catch((error: unknown) => { console.warn('[dsh-pets] /pet chat failed', error) }); break
+      case 'pet-chat': if (event.prompt) void once(event, () => startPetChat(ctx, event)); break
     }
   }
   void (async () => {
@@ -214,6 +229,12 @@ export function apply(ctx: Ctx): void {
     id: 'dsh-pets-in-window',
     order: 90,
   }, () => <AppPet actions={{ openThread: (id) => { openThread(ctx, id) }, newChat: (text) => newChat(ctx, text) }} />))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'dsh-pets-notice',
+    order: 91,
+  }, Notice))
 
   ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
     name: 'settings.section.icon',
