@@ -1,5 +1,7 @@
 # DeepSeek Harness Pets
 
+English | [简体中文](README.zh-CN.md)
+
 A DeepSeek Harness plugin that gives you an animated desktop pet. An animated companion follows the status of your conversations, either floating above every app or only inside the DeepSeek Harness window. You can import pets, hatch new ones with real image generation, and use pets made for **Codex Pets**: the format is fully compatible.
 
 The default pet is **鲸鱼娘 · DeepSeek Whale-chan** ([character spec](https://github.com/Neko3000/deepseek-whalechan)).
@@ -90,7 +92,7 @@ In DeepSeek Harness, open **Plugins** and install from `github:xiaotwu/dsh-pets`
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add github:xiaotwu/dsh-pets
 ```
 
-Restart the app. Then open **Settings → Pets**; the nav entry shows Whale-chan's head. The repository ships the built browser bundle (`lib/client.js`) and universal macOS binaries (`bin/`), so no local build is needed.
+Restart the app. Then open **Settings → Pets**; the nav entry shows Whale-chan's head in black and white. The repository ships the built browser bundle (`lib/client.js`) and universal macOS binaries (`bin/`), so no local build is needed.
 
 ## Develop
 
